@@ -12,24 +12,20 @@ export class InputController {
     this.isFiring = false;
     this.usingMouse = false;
 
-    // Keyboard state
     this.keys = new Set();
 
-    // Mouse raycasting
     this.mouseNdc = new THREE.Vector2();
     this.mouseDown = false;
     this.raycaster = new THREE.Raycaster();
-    this.aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.9);
+    this.aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.1);
     this.mouseWorld = new THREE.Vector3();
 
-    // Multi-touch twin-stick state
     this.movePointerId = null;
     this.moveOrigin = { x: 0, y: 0 };
     this.aimPointerId = null;
     this.aimOrigin = { x: 0, y: 0 };
     this.stickRadius = 46;
 
-    // DOM elements
     this.leftZone = document.getElementById('left-zone');
     this.rightZone = document.getElementById('right-zone');
     this.moveBase = document.getElementById('move-stick-base');
@@ -38,12 +34,13 @@ export class InputController {
     this.aimKnob = document.getElementById('aim-stick-knob');
     this.btnDash = document.getElementById('btn-dash');
     this.btnGrenade = document.getElementById('btn-grenade');
+    this.btnCryo = document.getElementById('btn-cryo');
+    this.btnStrike = document.getElementById('btn-strike');
 
     this._bindEvents();
   }
 
   _bindEvents() {
-    // Keyboard
     window.addEventListener('keydown', (e) => {
       const code = e.code;
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
@@ -51,8 +48,12 @@ export class InputController {
       }
       if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
         this.callbacks.onDash?.();
-      } else if (code === 'KeyE' || code === 'KeyQ') {
+      } else if (code === 'KeyE') {
         this.callbacks.onGrenade?.();
+      } else if (code === 'KeyQ') {
+        this.callbacks.onCryo?.();
+      } else if (code === 'KeyR' || code === 'KeyF') {
+        this.callbacks.onStrike?.();
       } else if (code === 'Escape' || code === 'KeyP') {
         this.callbacks.onPauseToggle?.();
       } else if (code === 'Digit1' || code === 'Digit2' || code === 'Digit3') {
@@ -70,16 +71,12 @@ export class InputController {
       this.resetTouchSticks();
     });
 
-    // Mouse on canvas (desktop play)
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') return;
       this.usingMouse = true;
       this._updateMouseNdc(e);
-      if (e.button === 0) {
-        this.mouseDown = true;
-      } else if (e.button === 2) {
-        this.callbacks.onGrenade?.();
-      }
+      if (e.button === 0) this.mouseDown = true;
+      else if (e.button === 2) this.callbacks.onGrenade?.();
     });
 
     window.addEventListener('pointermove', (e) => {
@@ -95,7 +92,7 @@ export class InputController {
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // Left touch zone (Move joystick)
+    // Left Twin-Stick (Move)
     this.leftZone.addEventListener('pointerdown', (e) => {
       if (this.movePointerId !== null) return;
       e.preventDefault();
@@ -125,12 +122,12 @@ export class InputController {
       this.moveBase.style.left = '';
       this.moveBase.style.bottom = '';
       this.moveBase.style.top = '';
-      this.moveKnob.style.transform = 'translate(0px, 0px)';
+      this.moveKnob.style.transform = 'translate3d(0px, 0px, 0)';
     };
     this.leftZone.addEventListener('pointerup', releaseMove);
     this.leftZone.addEventListener('pointercancel', releaseMove);
 
-    // Right touch zone (Aim & auto-fire joystick)
+    // Right Twin-Stick (Aim & Fire)
     this.rightZone.addEventListener('pointerdown', (e) => {
       if (this.aimPointerId !== null) return;
       e.preventDefault();
@@ -161,27 +158,28 @@ export class InputController {
       this.aimBase.style.right = '';
       this.aimBase.style.bottom = '';
       this.aimBase.style.top = '';
-      this.aimKnob.style.transform = 'translate(0px, 0px)';
+      this.aimKnob.style.transform = 'translate3d(0px, 0px, 0)';
     };
     this.rightZone.addEventListener('pointerup', releaseAim);
     this.rightZone.addEventListener('pointercancel', releaseAim);
 
-    // Skill buttons
-    this.btnDash.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.callbacks.onDash?.();
-    });
-
-    this.btnGrenade.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.callbacks.onGrenade?.();
-    });
+    // 4 Active Skill Buttons
+    const bindSkillBtn = (btn, fn) => {
+      if (!btn) return;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fn?.();
+      });
+    };
+    bindSkillBtn(this.btnDash, this.callbacks.onDash);
+    bindSkillBtn(this.btnGrenade, this.callbacks.onGrenade);
+    bindSkillBtn(this.btnCryo, this.callbacks.onCryo);
+    bindSkillBtn(this.btnStrike, this.callbacks.onStrike);
   }
 
   _positionBase(el, localX, localY, isRight) {
-    const half = el.offsetWidth / 2 || 58;
+    const half = el.offsetWidth / 2 || 56;
     const parent = el.parentElement;
     const clampedX = Math.max(half + 6, Math.min(parent.clientWidth - half - 6, localX));
     const clampedY = Math.max(half + 6, Math.min(parent.clientHeight - half - 6, localY));
@@ -200,11 +198,10 @@ export class InputController {
       dx = (dx / dist) * maxR;
       dy = (dy / dist) * maxR;
     }
-    this.moveKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-    const norm = Math.min(1, dist / maxR);
-    if (norm > 0.1) {
-      this.moveVec.x = (dx / maxR);
-      this.moveVec.z = (dy / maxR);
+    this.moveKnob.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    if (dist > 4) {
+      this.moveVec.x = dx / maxR;
+      this.moveVec.z = dy / maxR;
     } else {
       this.moveVec.x = 0;
       this.moveVec.z = 0;
@@ -220,14 +217,13 @@ export class InputController {
       dx = (dx / dist) * maxR;
       dy = (dy / dist) * maxR;
     }
-    this.aimKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-    if (dist > 8) {
+    this.aimKnob.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    if (dist > 7) {
       this.aimVec.x = dx / dist;
       this.aimVec.z = dy / dist;
       this.aimActive = true;
-      this.isFiring = dist > 12;
+      this.isFiring = dist > 10;
     } else {
-      // Tap-hold on right stick still fires in current direction
       this.aimActive = false;
       this.isFiring = true;
     }
@@ -255,12 +251,11 @@ export class InputController {
     this.aimBase.style.right = '';
     this.aimBase.style.top = '';
     this.aimBase.style.bottom = '';
-    this.moveKnob.style.transform = 'translate(0px, 0px)';
-    this.aimKnob.style.transform = 'translate(0px, 0px)';
+    this.moveKnob.style.transform = 'translate3d(0px, 0px, 0)';
+    this.aimKnob.style.transform = 'translate3d(0px, 0px, 0)';
   }
 
   sample(playerPos) {
-    // Combine keyboard + touch move
     let mx = this.moveVec.x;
     let mz = this.moveVec.z;
 
@@ -278,7 +273,6 @@ export class InputController {
       }
     }
 
-    // Aim vector
     let ax = this.aimVec.x;
     let az = this.aimVec.z;
     let firing = this.isFiring;

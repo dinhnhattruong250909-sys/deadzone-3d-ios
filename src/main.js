@@ -12,6 +12,8 @@ const ui = {
   hpText: document.getElementById('hud-hp-text'),
   hpFill: document.getElementById('hud-hp-fill'),
   hpLag: document.getElementById('hud-hp-lag'),
+  shieldWrap: document.getElementById('shield-bar-wrap'),
+  shieldFill: document.getElementById('hud-shield-fill'),
   xpFill: document.getElementById('hud-xp-fill'),
   levelText: document.getElementById('hud-level'),
   skillsStrip: document.getElementById('hud-skills-strip'),
@@ -19,6 +21,11 @@ const ui = {
   remainingText: document.getElementById('hud-remaining'),
   scoreText: document.getElementById('hud-score'),
   killsText: document.getElementById('hud-kills'),
+
+  comboPill: document.getElementById('combo-pill'),
+  comboCount: document.getElementById('combo-count'),
+  overdrivePill: document.getElementById('overdrive-pill'),
+  overdriveText: document.getElementById('overdrive-text'),
 
   bossWrap: document.getElementById('boss-bar-wrap'),
   bossHpText: document.getElementById('boss-hp-text'),
@@ -31,9 +38,18 @@ const ui = {
   dashBtn: document.getElementById('btn-dash'),
   dashRing: document.getElementById('dash-cd-ring'),
   dashCdText: document.getElementById('dash-cd-text'),
+
   grenadeBtn: document.getElementById('btn-grenade'),
   grenadeRing: document.getElementById('grenade-cd-ring'),
   grenadeCdText: document.getElementById('grenade-cd-text'),
+
+  cryoBtn: document.getElementById('btn-cryo'),
+  cryoRing: document.getElementById('cryo-cd-ring'),
+  cryoCdText: document.getElementById('cryo-cd-text'),
+
+  strikeBtn: document.getElementById('btn-strike'),
+  strikeRing: document.getElementById('strike-cd-ring'),
+  strikeCdText: document.getElementById('strike-cd-text'),
 
   bestScoreVal: document.getElementById('best-score-val'),
   bestWaveVal: document.getElementById('best-wave-val'),
@@ -60,11 +76,37 @@ const ui = {
     this.bestWaveVal.textContent = String(rec.bestWave);
   },
 
+  updateCombo(combo) {
+    if (combo < 3) {
+      this.comboPill.classList.add('hidden');
+      return;
+    }
+    this.comboPill.classList.remove('hidden');
+    this.comboCount.textContent = `x${combo}`;
+  },
+
+  updateOverdrive(timeLeft) {
+    if (timeLeft <= 0.05) {
+      this.overdrivePill.classList.add('hidden');
+      return;
+    }
+    this.overdrivePill.classList.remove('hidden');
+    this.overdriveText.textContent = `CUỒNG NỘ ${timeLeft.toFixed(1)}s`;
+  },
+
   updateHud(d) {
     const hpPct = Math.max(0, Math.min(100, (d.hp / d.maxHp) * 100));
-    this.hpText.textContent = `${d.hp} / ${d.maxHp}`;
+    this.hpText.textContent = d.maxShield > 0 ? `${d.hp}/${d.maxHp} · +${d.shield}` : `${d.hp} / ${d.maxHp}`;
     this.hpFill.style.width = `${hpPct}%`;
     this.hpLag.style.width = `${hpPct}%`;
+
+    if (d.maxShield > 0) {
+      this.shieldWrap.classList.remove('hidden');
+      this.shieldFill.style.width = `${Math.max(0, Math.min(100, (d.shield / d.maxShield) * 100))}%`;
+    } else {
+      this.shieldWrap.classList.add('hidden');
+    }
+
     this.xpFill.style.width = `${Math.max(0, Math.min(100, d.xpRatio * 100))}%`;
     this.levelText.textContent = `CẤP ${d.level}`;
     this.waveText.textContent = `ĐỢT ${d.wave}`;
@@ -72,14 +114,12 @@ const ui = {
     this.scoreText.textContent = d.score.toLocaleString('vi-VN');
     this.killsText.textContent = String(d.kills);
 
-    // Cooldown rings (circumference = 2 * PI * 20 = 125.66)
     const C = 125.66;
     const setCd = (btn, ring, textEl, left, max) => {
       if (left > 0.05) {
         btn.classList.add('on-cd');
-        const ratio = left / max;
-        ring.style.strokeDashoffset = String(C * ratio);
-        textEl.textContent = left.toFixed(1);
+        ring.style.strokeDashoffset = String(C * Math.min(1, left / max));
+        textEl.textContent = left >= 10 ? String(Math.ceil(left)) : left.toFixed(1);
         textEl.classList.remove('hidden');
       } else {
         btn.classList.remove('on-cd');
@@ -89,6 +129,8 @@ const ui = {
     };
     setCd(this.dashBtn, this.dashRing, this.dashCdText, d.dashCdLeft, d.dashCdMax);
     setCd(this.grenadeBtn, this.grenadeRing, this.grenadeCdText, d.grenadeCdLeft, d.grenadeCdMax);
+    setCd(this.cryoBtn, this.cryoRing, this.cryoCdText, d.cryoCdLeft, d.cryoCdMax);
+    setCd(this.strikeBtn, this.strikeRing, this.strikeCdText, d.strikeCdLeft, d.strikeCdMax);
   },
 
   updateSkillsStrip(levels) {
@@ -159,7 +201,6 @@ const ui = {
 
 const game = new DeadzoneGame(ui);
 
-// Class selection cards
 document.querySelectorAll('.loadout-card').forEach((card) => {
   card.addEventListener('click', () => {
     document.querySelectorAll('.loadout-card').forEach((c) => c.classList.remove('active'));
@@ -168,7 +209,6 @@ document.querySelectorAll('.loadout-card').forEach((card) => {
   });
 });
 
-// Buttons
 document.getElementById('btn-start').addEventListener('click', () => game.startGame());
 document.getElementById('btn-pause').addEventListener('click', () => game.pauseGame());
 document.getElementById('btn-resume').addEventListener('click', () => game.resumeGame());
@@ -189,7 +229,6 @@ document.getElementById('toggle-aim-assist').addEventListener('change', (e) => {
   game.setAimAssist(e.target.checked);
 });
 
-// Portrait warning for touch devices (dismissible)
 const portraitGuard = document.getElementById('portrait-guard');
 let ignorePortrait = false;
 document.getElementById('btn-ignore-portrait').addEventListener('click', () => {

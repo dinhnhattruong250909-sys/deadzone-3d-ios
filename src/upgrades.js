@@ -3,49 +3,55 @@ export const PLAYER_CLASSES = {
     id: 'commando',
     name: 'Biệt Kích',
     weaponName: 'Súng Trường M4',
-    maxHp: 110,
-    speed: 9.2,
-    damage: 26,
-    fireRate: 6.5, // shots per second
+    maxHp: 115,
+    speed: 9.6,
+    damage: 28,
+    fireRate: 6.8,
     pellets: 1,
-    spread: 0.045,
-    bulletSpeed: 44,
-    bulletColor: 0xffc65c,
-    knockback: 3.2,
-    dashCooldown: 2.8,
-    grenadeCooldown: 7.5,
+    spread: 0.04,
+    bulletSpeed: 48,
+    bulletColor: 0xffcf5c,
+    knockback: 3.4,
+    dashCooldown: 2.5,
+    grenadeCooldown: 7.0,
+    cryoCooldown: 9.0,
+    strikeCooldown: 18.0,
   },
   breacher: {
     id: 'breacher',
     name: 'Phá Vây',
     weaponName: 'Shotgun 12G',
-    maxHp: 135,
-    speed: 8.5,
-    damage: 15,
-    fireRate: 1.85,
+    maxHp: 145,
+    speed: 8.9,
+    damage: 16,
+    fireRate: 1.95,
     pellets: 5,
     spread: 0.34,
-    bulletSpeed: 38,
-    bulletColor: 0xff8542,
-    knockback: 7.2,
-    dashCooldown: 3.1,
-    grenadeCooldown: 6.5,
+    bulletSpeed: 42,
+    bulletColor: 0xff8a3d,
+    knockback: 7.5,
+    dashCooldown: 2.8,
+    grenadeCooldown: 6.0,
+    cryoCooldown: 8.5,
+    strikeCooldown: 18.0,
   },
   recon: {
     id: 'recon',
     name: 'Trinh Sát',
     weaponName: 'Tiểu Liên MPX',
-    maxHp: 95,
-    speed: 10.6,
-    damage: 16,
-    fireRate: 11.0,
+    maxHp: 100,
+    speed: 11.0,
+    damage: 17,
+    fireRate: 11.4,
     pellets: 1,
-    spread: 0.095,
-    bulletSpeed: 46,
-    bulletColor: 0xffe47a,
-    knockback: 2.0,
-    dashCooldown: 2.0,
-    grenadeCooldown: 7.5,
+    spread: 0.085,
+    bulletSpeed: 50,
+    bulletColor: 0xffe878,
+    knockback: 2.2,
+    dashCooldown: 1.85,
+    grenadeCooldown: 7.0,
+    cryoCooldown: 8.5,
+    strikeCooldown: 16.5,
   },
 };
 
@@ -60,7 +66,7 @@ export const UPGRADES = [
     desc: 'Bắn thêm +1 viên đạn mỗi phát, tăng mật độ hỏa lực quét đàn zombie.',
     apply(stats) {
       stats.pellets += 1;
-      stats.spread = Math.min(0.45, Math.max(stats.spread, 0.14) + 0.04);
+      stats.spread = Math.min(0.46, Math.max(stats.spread, 0.14) + 0.04);
     },
   },
   {
@@ -70,7 +76,7 @@ export const UPGRADES = [
     rarity: 'common',
     rarityLabel: 'THƯỜNG',
     maxLevel: 6,
-    desc: 'Tăng +22% tốc độ bắn vũ khí chính.',
+    desc: 'Tăng +22% tốc độ xả đạn cho vũ khí chính.',
     apply(stats) {
       stats.fireRate *= 1.22;
     },
@@ -95,9 +101,58 @@ export const UPGRADES = [
     rarity: 'epic',
     rarityLabel: 'SỬ THI',
     maxLevel: 4,
-    desc: 'Đạn phát nổ khi trúng mục tiêu, gây sát thương lan rộng xung quanh.',
+    desc: 'Đạn phát nổ khi trúng mục tiêu, gây sát thương lan rộng kèm sóng xung kích.',
     apply(stats) {
       stats.explosiveLevel += 1;
+    },
+  },
+  {
+    id: 'ricochet',
+    title: 'Đạn Dội Nảy (Ricochet)',
+    short: 'Đạn Dội',
+    rarity: 'rare',
+    rarityLabel: 'HIẾM',
+    maxLevel: 4,
+    desc: 'Đạn nảy sang thêm +1 zombie lân cận sau khi trúng mục tiêu.',
+    apply(stats) {
+      stats.ricochet += 1;
+    },
+  },
+  {
+    id: 'frost_rounds',
+    title: 'Đạn Đóng Băng',
+    short: 'Đạn Băng',
+    rarity: 'rare',
+    rarityLabel: 'HIẾM',
+    maxLevel: 4,
+    desc: 'Làm chậm zombie trúng đạn tới 40% và tăng sức mạnh kỹ năng Xung Băng.',
+    apply(stats) {
+      stats.frostLevel += 1;
+      stats.cryoCooldown = Math.max(4.5, stats.cryoCooldown * 0.88);
+    },
+  },
+  {
+    id: 'burn_rounds',
+    title: 'Đạn Thiêu Đốt Napalm',
+    short: 'Đạn Lửa',
+    rarity: 'rare',
+    rarityLabel: 'HIẾM',
+    maxLevel: 4,
+    desc: 'Thiêu đốt zombie trúng đạn gây sát thương cháy liên tục theo thời gian.',
+    apply(stats) {
+      stats.burnLevel += 1;
+    },
+  },
+  {
+    id: 'lightning',
+    title: 'Đạn Hồ Quang Sét',
+    short: 'Đạn Sét',
+    rarity: 'rare',
+    rarityLabel: 'HIẾM',
+    maxLevel: 4,
+    desc: 'Phóng tia sét cao thế lan truyền qua nhiều zombie cùng lúc.',
+    apply(stats) {
+      stats.lightningLevel += 1;
     },
   },
   {
@@ -107,14 +162,14 @@ export const UPGRADES = [
     rarity: 'epic',
     rarityLabel: 'SỬ THI',
     maxLevel: 3,
-    desc: 'Triệu hồi thêm +1 Drone bay quanh bạn và tự động bắn laser vào zombie gần nhất.',
+    desc: 'Triệu hồi thêm +1 Drone bay quanh bạn và tự động bắn laser vào zombie.',
     apply(stats) {
       stats.droneCount += 1;
     },
   },
   {
     id: 'sawblades',
-    title: 'Lưỡi Cưa Quỹ Đạo',
+    title: 'Lưỡi Cưa Plasma',
     short: 'Lưỡi Cưa',
     rarity: 'rare',
     rarityLabel: 'HIẾM',
@@ -125,54 +180,70 @@ export const UPGRADES = [
     },
   },
   {
-    id: 'lightning',
-    title: 'Đạn Hồ Quang Sét',
-    short: 'Đạn Sét',
-    rarity: 'rare',
-    rarityLabel: 'HIẾM',
-    maxLevel: 4,
-    desc: 'Tăng cơ hội phóng tia sét lan truyền qua các zombie lân cận.',
+    id: 'turret',
+    title: 'Tháp Pháo Tự Động',
+    short: 'Tháp Pháo',
+    rarity: 'epic',
+    rarityLabel: 'SỬ THI',
+    maxLevel: 3,
+    desc: 'Tự động thả Tháp Pháo 3D chiến đấu ngay trên bản đồ mỗi 15 giây.',
     apply(stats) {
-      stats.lightningLevel += 1;
+      stats.turretLevel += 1;
     },
   },
   {
-    id: 'adrenaline',
-    title: 'Giày Chiến Thuật',
-    short: 'Tốc Độ',
-    rarity: 'common',
-    rarityLabel: 'THƯỜNG',
-    maxLevel: 5,
-    desc: 'Tăng +13% tốc độ di chuyển và giảm 18% thời gian hồi chiêu Lướt.',
+    id: 'energy_shield',
+    title: 'Khiên Năng Lượng',
+    short: 'Khiên',
+    rarity: 'epic',
+    rarityLabel: 'SỬ THI',
+    maxLevel: 3,
+    desc: 'Tạo khiên tự hồi phục chặn sát thương và phát nổ đẩy lùi zombie khi vỡ.',
+    apply(stats, player) {
+      stats.maxShield += 35;
+      player.shield = stats.maxShield;
+    },
+  },
+  {
+    id: 'flame_dash',
+    title: 'Lướt Lửa Hủy Diệt',
+    short: 'Lướt Lửa',
+    rarity: 'rare',
+    rarityLabel: 'HIẾM',
+    maxLevel: 4,
+    desc: 'Lướt để lại vệt lửa đốt zombie, tăng +12% tốc chạy và giảm 18% hồi Lướt.',
     apply(stats) {
-      stats.speed *= 1.13;
+      stats.flameDashLevel += 1;
+      stats.speed *= 1.12;
       stats.dashCooldown = Math.max(0.85, stats.dashCooldown * 0.82);
     },
   },
   {
     id: 'cluster_frag',
-    title: 'Lựu Đạn Chấn Động',
+    title: 'Lựu Đạn Chùm Nổ',
     short: 'Lựu Đạn',
     rarity: 'rare',
     rarityLabel: 'HIẾM',
     maxLevel: 4,
-    desc: 'Tăng +35% sát thương & bán kính nổ lựu đạn, giảm 18% thời gian hồi.',
+    desc: 'Lựu đạn nổ lớn hơn +35% sát thương, văng bom bi phụ và hồi nhanh hơn.',
     apply(stats) {
-      stats.grenadeDamage *= 1.35;
-      stats.grenadeRadius += 1.25;
-      stats.grenadeCooldown = Math.max(2.6, stats.grenadeCooldown * 0.82);
+      stats.clusterGrenadeLevel += 1;
+      stats.grenadeDamage *= 1.32;
+      stats.grenadeRadius += 1.1;
+      stats.grenadeCooldown = Math.max(2.8, stats.grenadeCooldown * 0.84);
     },
   },
   {
-    id: 'medic',
-    title: 'Áo Giáp & Hồi Máu',
-    short: 'Sinh Lực',
+    id: 'medic_vamp',
+    title: 'Giáp Hút Sinh Lực',
+    short: 'Hút Máu',
     rarity: 'common',
     rarityLabel: 'THƯỜNG',
-    maxLevel: 6,
-    desc: 'Tăng +30 Máu tối đa và hồi phục ngay 45 Máu.',
+    maxLevel: 5,
+    desc: '+30 Máu tối đa, hồi ngay 45 Máu và tự hồi thêm máu mỗi 8 mạng hạ gục.',
     apply(stats, player) {
       stats.maxHp += 30;
+      stats.vampLevel += 1;
       player.hp = Math.min(stats.maxHp, player.hp + 45);
     },
   },
@@ -183,10 +254,11 @@ export const UPGRADES = [
     rarity: 'common',
     rarityLabel: 'THƯỜNG',
     maxLevel: 5,
-    desc: 'Tăng +12% tỉ lệ chí mạng (2x sát thương) và mở rộng tầm hút Ngọc XP.',
+    desc: '+13% tỉ lệ chí mạng (2.2× sát thương), tăng tầm hút XP và hồi Không Kích nhanh hơn.',
     apply(stats) {
-      stats.critChance = Math.min(0.75, stats.critChance + 0.12);
+      stats.critChance = Math.min(0.8, stats.critChance + 0.13);
       stats.magnetRadius += 2.6;
+      stats.strikeCooldown = Math.max(8, stats.strikeCooldown * 0.88);
     },
   },
 ];

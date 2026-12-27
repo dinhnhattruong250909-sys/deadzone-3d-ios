@@ -97,11 +97,12 @@ body {
 
 .float-dmg {
   position: absolute;
-  transform: translate(-50%, -50%);
+  top: 0;
+  left: 0;
   font-weight: 800;
   font-size: 14px;
   letter-spacing: 0.02em;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
   white-space: nowrap;
   will-change: transform, opacity;
   font-variant-numeric: tabular-nums;
@@ -110,6 +111,11 @@ body {
 .float-dmg.crit {
   font-size: 18px;
   color: #ffbe42;
+}
+
+.float-dmg.cryo {
+  font-size: 17px;
+  color: #62f2ff;
 }
 
 .float-dmg.heal {
@@ -208,6 +214,16 @@ body {
   background: linear-gradient(90deg, #b62525, #e7463c);
 }
 
+.shield-track {
+  height: 6px;
+  margin-bottom: 5px;
+}
+
+.shield-fill {
+  width: 0%;
+  background: linear-gradient(90deg, #1ea7d6, #6ef2ff);
+}
+
 .xp-track {
   height: 5px;
 }
@@ -243,7 +259,46 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 6px;
+}
+
+.status-pills-row {
+  display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.combo-pill {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(234, 115, 40, 0.22);
+  border: 1px solid rgba(255, 168, 66, 0.6);
+  color: #ffd166;
+  font-weight: 900;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 14px rgba(234, 115, 40, 0.28);
+}
+
+.combo-label {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--text-main);
+}
+
+.overdrive-pill {
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(234, 185, 56, 0.24);
+  border: 1px solid rgba(255, 214, 78, 0.72);
+  color: #ffe270;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
 }
 
 .wave-pill {
@@ -555,25 +610,25 @@ body {
   white-space: nowrap;
 }
 
-/* Action Skill Buttons */
+/* 4 Active Skill Buttons (ergonomic 2x2 cluster beside right stick) */
 .action-cluster {
   position: absolute;
   bottom: max(22px, calc(var(--safe-bottom) + 14px));
-  right: max(160px, calc(var(--safe-right) + 152px));
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
+  right: max(156px, calc(var(--safe-right) + 148px));
+  display: grid;
+  grid-template-columns: repeat(2, 58px);
+  gap: 9px;
   pointer-events: auto;
   z-index: 15;
 }
 
 .action-btn {
   position: relative;
-  width: 62px;
-  height: 62px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   border: none;
-  background: rgba(18, 22, 27, 0.86);
+  background: rgba(18, 22, 27, 0.88);
   color: var(--text-main);
   display: flex;
   flex-direction: column;
@@ -581,7 +636,7 @@ body {
   justify-content: center;
   gap: 2px;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.58);
   padding: 0;
   transition: transform 0.08s ease;
 }
@@ -622,11 +677,28 @@ body {
   stroke: var(--toxic);
 }
 
+.cryo-btn .cd-ring {
+  stroke: #58ecff;
+}
+
+.cryo-btn .btn-icon {
+  color: #72f2ff;
+}
+
+.strike-btn .cd-ring {
+  stroke: #ffd24c;
+}
+
+.strike-btn .btn-icon {
+  color: #ffd24c;
+}
+
 .btn-tag {
-  font-size: 8px;
+  font-size: 7px;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
+  line-height: 1;
 }
 
 .btn-cd-text {
