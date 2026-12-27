@@ -1,0 +1,11 @@
+{
+  "appId": "com.deadzone3d.survival",
+  "appName": "Deadzone 3D",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0c0f12",
+    "allowsLinkPreview": false,
+    "scrollEnabled": false
+  }
+}

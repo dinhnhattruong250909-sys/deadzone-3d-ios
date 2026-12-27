@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="DEADZONE 3D - Game hành động bắn súng sinh tồn 3D hậu tận thế zombie tối ưu cho iPhone Landscape Twin-Stick." />
+  <title>DEADZONE 3D — Sinh Tồn Hậu Tận Thế</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2315191e'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23ea7328' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23ea7328'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Damage / low-health vignette -->
+    <div id="damage-vignette"></div>
+
+    <!-- Floating damage numbers & callouts -->
+    <div id="floating-layer"></div>
+
+    <!-- HUD (shown during gameplay) -->
+    <div id="hud" class="hidden">
+      <!-- Top Left: HP, Shield/Dash & XP -->
+      <div class="hud-top-left">
+        <div class="stat-panel">
+          <div class="hp-header">
+            <span class="badge-level" id="hud-level">CẤP 1</span>
+            <span class="hp-numbers" id="hud-hp-text">100 / 100</span>
+          </div>
+          <div class="bar-track hp-track">
+            <div class="bar-lag" id="hud-hp-lag"></div>
+            <div class="bar-fill hp-fill" id="hud-hp-fill"></div>
+          </div>
+          <div class="bar-track xp-track">
+            <div class="bar-fill xp-fill" id="hud-xp-fill"></div>
+          </div>
+          <div class="active-skills-strip" id="hud-skills-strip"></div>
+        </div>
+      </div>
+
+      <!-- Top Center: Wave + Boss Bar -->
+      <div class="hud-top-center">
+        <div class="wave-pill">
+          <span class="wave-title" id="hud-wave">ĐỢT 1</span>
+          <span class="wave-divider"></span>
+          <span class="wave-count" id="hud-remaining">CÒN 12</span>
+        </div>
+        <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+          <div class="boss-bar-label">
+            <span id="boss-name">TRÙM ĐỘT BIẾN</span>
+            <span id="boss-hp-text">1200 / 1200</span>
+          </div>
+          <div class="boss-track">
+            <div class="boss-fill" id="boss-hp-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Right: Score + Minimap + Controls -->
+      <div class="hud-top-right">
+        <div class="score-box">
+          <div class="score-row">
+            <span class="score-label">ĐIỂM</span>
+            <span class="score-value" id="hud-score">0</span>
+          </div>
+          <div class="score-row sub">
+            <span class="score-label">TIÊU DIỆT</span>
+            <span class="score-value" id="hud-kills">0</span>
+          </div>
+        </div>
+        <div class="hud-buttons">
+          <button id="btn-mute" class="icon-btn" aria-label="Bật/Tắt âm thanh" title="Âm thanh">
+            <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          </button>
+          <button id="btn-pause" class="icon-btn" aria-label="Tạm dừng" title="Tạm dừng">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          </button>
+        </div>
+        <div class="radar-frame">
+          <canvas id="radar-canvas" width="110" height="110"></canvas>
+        </div>
+      </div>
+
+      <!-- Wave Announcement Banner -->
+      <div id="wave-banner" class="wave-banner hidden">
+        <div class="wave-banner-kicker" id="wave-banner-kicker">CẢNH BÁO ĐỢT MỚI</div>
+        <div class="wave-banner-title" id="wave-banner-title">ĐỢT 1 — THÀNH PHỐ CHẾT</div>
+      </div>
+
+      <!-- Desktop Controls Hint -->
+      <div id="desktop-hint" class="desktop-hint">
+        <span><b>WASD</b> Di chuyển</span>
+        <span><b>Chuột</b> Ngắm &amp; Bắn</span>
+        <span><b>Space</b> Lướt</span>
+        <span><b>E / Chuột phải</b> Lựu đạn</span>
+      </div>
+
+      <!-- Touch Twin-Stick Zones -->
+      <div id="touch-controls">
+        <div id="left-zone" class="touch-zone left-zone">
+          <div id="move-stick-base" class="joystick-base">
+            <div class="joystick-crosshair"></div>
+            <div id="move-stick-knob" class="joystick-knob"></div>
+            <span class="joystick-label">DI CHUYỂN</span>
+          </div>
+        </div>
+
+        <div id="right-zone" class="touch-zone right-zone">
+          <div id="aim-stick-base" class="joystick-base aim-base">
+            <div class="joystick-crosshair aim"></div>
+            <div id="aim-stick-knob" class="joystick-knob aim"></div>
+            <span class="joystick-label">NGẮM &amp; BẮN</span>
+          </div>
+        </div>
+
+        <!-- Skill Action Buttons (Bottom-Right Arc) -->
+        <div class="action-cluster">
+          <button id="btn-grenade" class="action-btn grenade-btn" type="button">
+            <svg class="cooldown-svg" viewBox="0 0 44 44">
+              <circle class="cd-bg" cx="22" cy="22" r="20" />
+              <circle class="cd-ring" id="grenade-cd-ring" cx="22" cy="22" r="20" />
+            </svg>
+            <svg class="btn-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="7"/><path d="M12 7V4"/><path d="M9 4h6"/><path d="M16 5l2-2"/></svg>
+            <span class="btn-tag">LỰU ĐẠN</span>
+            <span class="btn-cd-text hidden" id="grenade-cd-text"></span>
+          </button>
+
+          <button id="btn-dash" class="action-btn dash-btn" type="button">
+            <svg class="cooldown-svg" viewBox="0 0 44 44">
+              <circle class="cd-bg" cx="22" cy="22" r="20" />
+              <circle class="cd-ring" id="dash-cd-ring" cx="22" cy="22" r="20" />
+            </svg>
+            <svg class="btn-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <span class="btn-tag">LƯỚT</span>
+            <span class="btn-cd-text hidden" id="dash-cd-text"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Title / Start Overlay -->
+    <div id="screen-title" class="overlay-screen">
+      <div class="title-card">
+        <div class="title-top">
+          <div class="title-heading">
+            <span class="title-eyebrow">KHU CÁCH LY 07 · SINH TỒN 3D</span>
+            <h1>DEADZONE <span class="accent">3D</span></h1>
+            <p class="title-sub">Chiến đấu giữa thành phố đổ nát, né đòn trùm đột biến và nâng cấp vũ khí sinh tồn.</p>
+          </div>
+          <div class="record-box">
+            <div class="record-item">
+              <span class="rec-label">KỶ LỤC ĐIỂM</span>
+              <span class="rec-val" id="best-score-val">0</span>
+            </div>
+            <div class="record-item">
+              <span class="rec-label">ĐỢT CAO NHẤT</span>
+              <span class="rec-val" id="best-wave-val">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="loadout-section">
+          <div class="section-label">CHỌN LỚP CHIẾN BINH</div>
+          <div class="loadout-grid" id="loadout-grid">
+            <button class="loadout-card active" data-class="commando" type="button">
+              <div class="loadout-head">
+                <span class="loadout-name">Biệt Kích</span>
+                <span class="loadout-weapon">Súng Trường M4</span>
+              </div>
+              <p class="loadout-desc">Cân bằng hỏa lực, tầm bắn xa và tốc độ ổn định.</p>
+              <div class="loadout-stats">
+                <span>Máu 110</span><span>Sát thương 26</span><span>Tốc độ 6.5/s</span>
+              </div>
+            </button>
+            <button class="loadout-card" data-class="breacher" type="button">
+              <div class="loadout-head">
+                <span class="loadout-name">Phá Vây</span>
+                <span class="loadout-weapon">Shotgun 12G</span>
+              </div>
+              <p class="loadout-desc">Bắn 5 viên đạn tỏa cực mạnh, đẩy lùi đàn zombie áp sát.</p>
+              <div class="loadout-stats">
+                <span>Máu 135</span><span>Sát thương 5×14</span><span>Tốc độ 1.8/s</span>
+              </div>
+            </button>
+            <button class="loadout-card" data-class="recon" type="button">
+              <div class="loadout-head">
+                <span class="loadout-name">Trinh Sát</span>
+                <span class="loadout-weapon">Tiểu Liên MPX</span>
+              </div>
+              <p class="loadout-desc">Di chuyển cực nhanh, xả đạn liên thanh, hồi Lướt nhanh.</p>
+              <div class="loadout-stats">
+                <span>Máu 95</span><span>Sát thương 16</span><span>Tốc độ 11/s</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="title-footer">
+          <div class="controls-summary">
+            <span><strong>iPhone / Cảm ứng:</strong> Trái di chuyển · Phải ngắm bắn · Lướt &amp; Lựu đạn</span>
+            <span><strong>Máy tính:</strong> WASD · Chuột trái bắn · Space lướt · E ném lựu đạn</span>
+          </div>
+          <button id="btn-start" class="btn-primary" type="button">BẮT ĐẦU CHIẾN ĐẤU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level-Up Upgrade Overlay -->
+    <div id="screen-levelup" class="overlay-screen hidden">
+      <div class="modal-card levelup-card">
+        <div class="modal-header">
+          <span class="modal-kicker">THĂNG CẤP CHIẾN ĐẤU</span>
+          <h2 id="levelup-title">CHỌN 1 KỸ NĂNG NÂNG CẤP</h2>
+        </div>
+        <div class="upgrade-grid" id="upgrade-grid"></div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="screen-pause" class="overlay-screen hidden">
+      <div class="modal-card compact-card">
+        <span class="modal-kicker">TẠM DỪNG</span>
+        <h2>CHIẾN TRƯỜNG ĐANG TẠM NGƯNG</h2>
+        <div class="toggle-row">
+          <span>Tự động hỗ trợ ngắm nhẹ (Aim Assist)</span>
+          <input type="checkbox" id="toggle-aim-assist" checked />
+        </div>
+        <div class="modal-actions">
+          <button id="btn-resume" class="btn-primary" type="button">TIẾP TỤC</button>
+          <button id="btn-restart-pause" class="btn-secondary" type="button">CHƠI LẠI TỪ ĐẦU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="screen-gameover" class="overlay-screen hidden">
+      <div class="modal-card compact-card">
+        <span class="modal-kicker danger">NHIỆM VỤ THẤT BẠI</span>
+        <h2>BẠN ĐÃ GỤC NGÃ</h2>
+        <div id="new-record-badge" class="new-record hidden">KỶ LỤC MỚI!</div>
+        <div class="summary-grid">
+          <div class="summary-box">
+            <span class="sum-label">ĐỢT ĐẠT ĐƯỢC</span>
+            <span class="sum-val" id="go-wave">1</span>
+          </div>
+          <div class="summary-box">
+            <span class="sum-label">ZOMBIE TIÊU DIỆT</span>
+            <span class="sum-val" id="go-kills">0</span>
+          </div>
+          <div class="summary-box">
+            <span class="sum-label">ĐIỂM SỐ</span>
+            <span class="sum-val" id="go-score">0</span>
+          </div>
+          <div class="summary-box">
+            <span class="sum-label">CẤP ĐỘ</span>
+            <span class="sum-val" id="go-level">1</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-retry" class="btn-primary" type="button">CHIẾN ĐẤU LẠI</button>
+          <button id="btn-home" class="btn-secondary" type="button">VỀ MÀN HÌNH CHÍNH</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Portrait Warning Overlay (mobile portrait only, dismissible) -->
+    <div id="portrait-guard" class="portrait-guard hidden">
+      <div class="portrait-box">
+        <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="14" y="6" width="20" height="36" rx="4" />
+          <path d="M6 28c0 6 4 10 10 10" />
+          <polyline points="12 34 16 38 12 42" />
+        </svg>
+        <h3>XOAY NGANG ĐIỆN THOẠI</h3>
+        <p>Deadzone 3D được thiết kế cho màn hình ngang Twin-Stick 2 tay.</p>
+        <button id="btn-ignore-portrait" class="btn-secondary small" type="button">Vẫn chơi màn hình này</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
