@@ -13,13 +13,13 @@ import {
 export const ARENA_HALF = 31;
 
 export function buildArena(scene) {
-  const colliders = []; // { minX, maxX, minZ, maxZ, blockBullets }
+  const colliders = [];
   const fires = [];
   const hazardLights = [];
-  const explosiveBarrels = []; // interactive red fuel drums!
+  const explosiveBarrels = [];
+  const pulseProps = [];
   let policeLightbar = null;
 
-  const asphaltTex = createAsphaltTexture();
   const concreteTex = createConcreteTexture();
   const buildingTex = createBuildingTexture();
   const fireGlowTex = createGlowSpriteTexture('#ff9c38', 'rgba(255,60,10,0)');
@@ -29,29 +29,31 @@ export function buildArena(scene) {
   const ringTex = createRingTexture('#ff8c38');
   const muzzleStarTex = createMuzzleStarTexture();
 
-  // Ground
+  // Map-specific group (swapped cleanly when user changes level/map!)
+  const mapGroup = new THREE.Group();
+  scene.add(mapGroup);
+
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: createAsphaltTexture('city'),
+    roughness: 0.78,
+    metalness: 0.14,
+  });
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(ARENA_HALF * 2 + 4, ARENA_HALF * 2 + 4),
-    new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.78, metalness: 0.14 })
+    groundMat
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const outerGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(240, 240),
-    new THREE.MeshStandardMaterial({ color: 0x13171d, roughness: 1 })
-  );
+  const outerMat = new THREE.MeshStandardMaterial({ color: 0x13171d, roughness: 1 });
+  const outerGround = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), outerMat);
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.06;
   scene.add(outerGround);
 
-  // Perimeter barricade walls
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: concreteTex,
-    roughness: 0.85,
-    metalness: 0.1,
-  });
+  // Perimeter walls & skyline
+  const wallMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.85, metalness: 0.1 });
   const wallLen = ARENA_HALF * 2 + 2;
   for (const wc of [
     { x: 0, z: -ARENA_HALF - 0.8, w: wallLen, d: 1.6 },
@@ -65,10 +67,9 @@ export function buildArena(scene) {
     scene.add(m);
   }
 
-  // Surrounding ruined skyline
   const bldgMat = new THREE.MeshStandardMaterial({ map: buildingTex, roughness: 0.9, metalness: 0.08 });
   const darkRoofMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.95 });
-  const skylinePositions = [
+  for (const [bx, bz, bw, bh, bd] of [
     [-46, -42, 16, 28, 14],
     [-22, -46, 18, 22, 14],
     [4, -48, 20, 34, 16],
@@ -82,8 +83,7 @@ export function buildArena(scene) {
     [-18, 48, 18, 20, 14],
     [16, 48, 20, 26, 14],
     [44, 44, 18, 27, 16],
-  ];
-  for (const [bx, bz, bw, bh, bd] of skylinePositions) {
+  ]) {
     const b = new THREE.Mesh(
       new THREE.BoxGeometry(bw, bh, bd),
       [bldgMat, bldgMat, darkRoofMat, darkRoofMat, bldgMat, bldgMat]
@@ -92,13 +92,76 @@ export function buildArena(scene) {
     scene.add(b);
   }
 
-  // Wrecked vehicles (including an iconic Police Cruiser with rotating red/blue strobe!)
+  // Shared asset geometries/materials for dynamic map rebuilds
   const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.34, 12);
   wheelGeo.rotateZ(Math.PI / 2);
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x141618, roughness: 0.95 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x1a2832, roughness: 0.25, metalness: 0.7 });
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x4c352a, roughness: 0.78, metalness: 0.4 });
+  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xff5a18, transparent: true, opacity: 0.88 });
+  const flameInnerMat = new THREE.MeshBasicMaterial({ color: 0xffd862, transparent: true, opacity: 0.96 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x353b42, metalness: 0.6, roughness: 0.5 });
 
-  const addWreckedCar = (x, z, rotY, bodyColor, opts = {}) => {
+  const redDrumMat = new THREE.MeshStandardMaterial({
+    color: 0xcc2626,
+    emissive: 0x330808,
+    roughness: 0.5,
+    metalness: 0.45,
+  });
+  const hazardBandMat = new THREE.MeshBasicMaterial({ color: 0xffd23f });
+  const redDrumGeo = new THREE.CylinderGeometry(0.48, 0.5, 1.35, 12);
+  const bandGeo = new THREE.CylinderGeometry(0.505, 0.505, 0.22, 12);
+  const redBeaconGeo = new THREE.RingGeometry(0.62, 0.78, 20);
+  redBeaconGeo.rotateX(-Math.PI / 2);
+  const redBeaconMat = new THREE.MeshBasicMaterial({
+    color: 0xff4230,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+  });
+
+  // Floating embers / spores
+  const ashCount = 150;
+  const ashPositions = new Float32Array(ashCount * 3);
+  for (let i = 0; i < ashCount; i++) {
+    ashPositions[i * 3] = (Math.random() - 0.5) * 66;
+    ashPositions[i * 3 + 1] = 0.5 + Math.random() * 9;
+    ashPositions[i * 3 + 2] = (Math.random() - 0.5) * 66;
+  }
+  const ashGeo = new THREE.BufferGeometry();
+  ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPositions, 3));
+  const ashMat = new THREE.PointsMaterial({
+    color: 0xffb266,
+    size: 0.26,
+    transparent: true,
+    opacity: 0.68,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  scene.add(new THREE.Points(ashGeo, ashMat));
+
+  function addBoxObstacle(x, z, w, h, d, rotY, mat, blockBullets = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, h / 2, z);
+    mesh.rotation.y = rotY;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mapGroup.add(mesh);
+
+    const cos = Math.abs(Math.cos(rotY));
+    const sin = Math.abs(Math.sin(rotY));
+    const halfW = (w / 2) * cos + (d / 2) * sin;
+    const halfD = (w / 2) * sin + (d / 2) * cos;
+    colliders.push({
+      minX: x - halfW,
+      maxX: x + halfW,
+      minZ: z - halfD,
+      maxZ: z + halfD,
+      blockBullets,
+    });
+  }
+
+  function addWreckedCar(x, z, rotY, bodyColor, opts = {}) {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
     group.rotation.y = rotY;
@@ -115,7 +178,6 @@ export function buildArena(scene) {
     chassis.receiveShadow = true;
     group.add(chassis);
 
-    // Police white door stripe
     if (opts.police) {
       const doorBand = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.65, 2.0), trimMat);
       doorBand.position.set(0, 0.8, -0.1);
@@ -143,7 +205,6 @@ export function buildArena(scene) {
     }
 
     if (opts.police) {
-      // Rotating emergency police lightbar + sweeping red & blue lights!
       const bar = new THREE.Group();
       bar.position.set(0, 2.12, -0.15);
       const redMat = new THREE.MeshBasicMaterial({ color: 0xff2b38 });
@@ -153,14 +214,12 @@ export function buildArena(scene) {
       const blueBulb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.28), blueMat);
       blueBulb.position.x = 0.36;
       bar.add(redBulb, blueBulb);
-
       const redLight = new THREE.PointLight(0xff2b38, 12, 16, 1.8);
       redLight.position.set(-0.5, 0.5, 0);
       const blueLight = new THREE.PointLight(0x288eff, 12, 16, 1.8);
       blueLight.position.set(0.5, 0.5, 0);
       bar.add(redLight, blueLight);
       group.add(bar);
-
       policeLightbar = { redMat, blueMat, redLight, blueLight };
     } else if (opts.hasHazard) {
       const bulbMat = new THREE.MeshBasicMaterial({ color: 0xff9224 });
@@ -172,72 +231,24 @@ export function buildArena(scene) {
       hazardLights.push({ mats: [bulbMat], phase: Math.random() * 6 });
     }
 
-    scene.add(group);
-
+    mapGroup.add(group);
     const cos = Math.abs(Math.cos(rotY));
     const sin = Math.abs(Math.sin(rotY));
-    const halfW = 1.3 * cos + 2.55 * sin;
-    const halfD = 1.3 * sin + 2.55 * cos;
     colliders.push({
-      minX: x - halfW,
-      maxX: x + halfW,
-      minZ: z - halfD,
-      maxZ: z + halfD,
+      minX: x - (1.3 * cos + 2.55 * sin),
+      maxX: x + (1.3 * cos + 2.55 * sin),
+      minZ: z - (1.3 * sin + 2.55 * cos),
+      maxZ: z + (1.3 * sin + 2.55 * cos),
       blockBullets: true,
     });
-  };
+  }
 
-  addWreckedCar(-13.5, -12, 0.45, 0x1f2833, { police: true });
-  addWreckedCar(14.5, -11.5, -0.58, 0x62463a, { hasHazard: true });
-  addWreckedCar(-14.5, 13.5, 1.25, 0x3f4e45, {});
-  addWreckedCar(13.5, 14, -1.1, 0x5c5544, { hasHazard: true });
-
-  // Concrete Jersey barriers
-  const addBarrier = (x, z, rotY) => {
-    const bw = 4.8;
-    const bd = 1.1;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(bw, 1.25, bd), wallMat);
-    mesh.position.set(x, 0.625, z);
-    mesh.rotation.y = rotY;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-
-    const cos = Math.abs(Math.cos(rotY));
-    const sin = Math.abs(Math.sin(rotY));
-    const halfW = (bw / 2) * cos + (bd / 2) * sin;
-    const halfD = (bw / 2) * sin + (bd / 2) * cos;
-    colliders.push({
-      minX: x - halfW,
-      maxX: x + halfW,
-      minZ: z - halfD,
-      maxZ: z + halfD,
-      blockBullets: false,
-    });
-  };
-
-  addBarrier(0, -17, 0);
-  addBarrier(0, 17, 0);
-  addBarrier(-18, 0, Math.PI / 2);
-  addBarrier(18, 0, Math.PI / 2);
-
-  // Burning oil barrels with animated smoke puffs + flame + warm light
-  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x4c352a, roughness: 0.78, metalness: 0.4 });
-  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xff5a18, transparent: true, opacity: 0.88 });
-  const flameInnerMat = new THREE.MeshBasicMaterial({ color: 0xffd862, transparent: true, opacity: 0.96 });
-
-  for (const [fx, fz] of [
-    [-8.8, -8.8],
-    [8.8, -8.8],
-    [-8.8, 8.8],
-    [8.8, 8.8],
-  ]) {
+  function addBurningBarrel(fx, fz, lightColor = 0xff7828) {
     const g = new THREE.Group();
     g.position.set(fx, 0, fz);
 
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.52, 1.28, 10), barrelMat);
     drum.position.y = 0.64;
-    drum.castShadow = true;
     g.add(drum);
 
     const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.3, 7), flameOuterMat);
@@ -261,7 +272,6 @@ export function buildArena(scene) {
     glow.scale.set(3.2, 3.2, 1);
     g.add(glow);
 
-    // 2 rising animated smoke puffs per barrel
     const smokes = [];
     for (let s = 0; s < 2; s++) {
       const sp = new THREE.Sprite(
@@ -279,51 +289,38 @@ export function buildArena(scene) {
       smokes.push({ sprite: sp, phase: s * 0.5 + Math.random() * 0.4 });
     }
 
-    const light = new THREE.PointLight(0xff7828, 12, 16, 1.7);
+    const light = new THREE.PointLight(lightColor, 12, 16, 1.7);
     light.position.y = 2.2;
     g.add(light);
 
-    scene.add(g);
+    mapGroup.add(g);
     fires.push({ flameOuter, flameInner, glow, light, smokes, seed: Math.random() * 20 });
-
-    colliders.push({
-      minX: fx - 0.68,
-      maxX: fx + 0.68,
-      minZ: fz - 0.68,
-      maxZ: fz + 0.68,
-      blockBullets: false,
-    });
+    colliders.push({ minX: fx - 0.68, maxX: fx + 0.68, minZ: fz - 0.68, maxZ: fz + 0.68, blockBullets: false });
   }
 
-  // Interactive Explosive Red Fuel Barrels (shoot to detonate hordes!)
-  const redDrumMat = new THREE.MeshStandardMaterial({
-    color: 0xcc2626,
-    emissive: 0x330808,
-    roughness: 0.5,
-    metalness: 0.45,
-  });
-  const hazardBandMat = new THREE.MeshBasicMaterial({ color: 0xffd23f });
-  const redDrumGeo = new THREE.CylinderGeometry(0.48, 0.5, 1.35, 12);
-  const bandGeo = new THREE.CylinderGeometry(0.505, 0.505, 0.22, 12);
-  const redBeaconGeo = new THREE.RingGeometry(0.62, 0.78, 20);
-  redBeaconGeo.rotateX(-Math.PI / 2);
-  const redBeaconMat = new THREE.MeshBasicMaterial({
-    color: 0xff4230,
-    transparent: true,
-    opacity: 0.45,
-    side: THREE.DoubleSide,
-  });
+  function addGlowingVat(x, z, colorHex = 0x32f282) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x353c40, metalness: 0.7, roughness: 0.35 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.5, 14), capMat);
+    base.position.y = 0.25;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.45, 14), capMat);
+    top.position.y = 3.2;
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.88, 0.88, 2.55, 14),
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.78 })
+    );
+    core.position.y = 1.72;
+    const light = new THREE.PointLight(colorHex, 14, 15, 1.6);
+    light.position.y = 2.2;
+    g.add(base, core, top, light);
+    mapGroup.add(g);
 
-  const fuelSpawnCoords = [
-    [0, -9.5],
-    [0, 9.5],
-    [-11.5, 0],
-    [11.5, 0],
-    [-20, -16],
-    [20, 16],
-  ];
+    pulseProps.push({ mesh: core, light, seed: Math.random() * 10 });
+    colliders.push({ minX: x - 1.25, maxX: x + 1.25, minZ: z - 1.25, maxZ: z + 1.25, blockBullets: true });
+  }
 
-  function createFuelBarrel(x, z) {
+  function addFuelBarrel(x, z) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     const drum = new THREE.Mesh(redDrumGeo, redDrumMat);
@@ -333,18 +330,149 @@ export function buildArena(scene) {
     const ring = new THREE.Mesh(redBeaconGeo, redBeaconMat);
     ring.position.y = 0.05;
     g.add(drum, band, ring);
-    scene.add(g);
-    return {
+    mapGroup.add(g);
+    explosiveBarrels.push({
       mesh: g,
       pos: new THREE.Vector3(x, 0, z),
       hp: 30,
       alive: true,
       radius: 0.65,
-    };
+    });
   }
 
-  for (const [bx, bz] of fuelSpawnCoords) {
-    explosiveBarrels.push(createFuelBarrel(bx, bz));
+  function addStreetlamps(colorHex = 0xffe1a8) {
+    for (const [lx, lz, rot] of [
+      [-22, -22, 0.78],
+      [22, -22, -0.78],
+      [-22, 22, 2.35],
+      [22, 22, -2.35],
+    ]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, 0, lz);
+      lg.rotation.y = rot;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 6.4, 8), poleMat);
+      pole.position.y = 3.2;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 2.1), poleMat);
+      arm.position.set(0, 6.3, 0.95);
+      const lampGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: lampGlowTex,
+          color: colorHex,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          transparent: true,
+          opacity: 0.85,
+        })
+      );
+      lampGlow.position.set(0, 6.05, 1.85);
+      lampGlow.scale.set(3.2, 3.2, 1);
+      lg.add(pole, arm, lampGlow);
+      mapGroup.add(lg);
+    }
+  }
+
+  function rebuildMap(mapId = 'city') {
+    while (mapGroup.children.length > 0) mapGroup.remove(mapGroup.children[0]);
+    colliders.length = 0;
+    fires.length = 0;
+    hazardLights.length = 0;
+    explosiveBarrels.length = 0;
+    pulseProps.length = 0;
+    policeLightbar = null;
+
+    // Update ground texture cleanly
+    if (groundMat.map) groundMat.map.dispose();
+    groundMat.map = createAsphaltTexture(mapId);
+    groundMat.needsUpdate = true;
+
+    if (mapId === 'biolab') {
+      outerMat.color.setHex(0x0b1612);
+      ashMat.color.setHex(0x56ff9a);
+
+      // Bio-Lab Glowing Toxic Containment Vats
+      addGlowingVat(-12.5, -12.5, 0x35f282);
+      addGlowingVat(12.5, -12.5, 0x35f282);
+      addGlowingVat(-12.5, 12.5, 0x35f282);
+      addGlowingVat(12.5, 12.5, 0x35f282);
+
+      // Low lab steel tables / cover barriers
+      const labMat = new THREE.MeshStandardMaterial({ color: 0x32423d, metalness: 0.45, roughness: 0.55 });
+      addBoxObstacle(0, -16.5, 5.2, 1.25, 1.2, 0, labMat, false);
+      addBoxObstacle(0, 16.5, 5.2, 1.25, 1.2, 0, labMat, false);
+      addBoxObstacle(-17.5, 0, 1.2, 1.25, 5.2, 0, labMat, false);
+      addBoxObstacle(17.5, 0, 1.2, 1.25, 5.2, 0, labMat, false);
+      addStreetlamps(0xa6ffd0);
+    } else if (mapId === 'harbor') {
+      outerMat.color.setHex(0x0b111c);
+      ashMat.color.setHex(0x78b8ff);
+
+      // Massive Shipping Containers forming tactical avenues
+      const cRed = new THREE.MeshStandardMaterial({ color: 0x87322c, roughness: 0.72, metalness: 0.35 });
+      const cBlue = new THREE.MeshStandardMaterial({ color: 0x2a4e78, roughness: 0.72, metalness: 0.35 });
+      const cGold = new THREE.MeshStandardMaterial({ color: 0x99732a, roughness: 0.72, metalness: 0.35 });
+
+      addBoxObstacle(-14, -12, 6.2, 2.7, 2.5, 0.15, cRed, true);
+      addBoxObstacle(14, -12, 6.2, 2.7, 2.5, -0.2, cBlue, true);
+      addBoxObstacle(-14, 13, 2.5, 2.7, 6.2, 0.12, cGold, true);
+      addBoxObstacle(14, 13, 2.5, 2.7, 6.2, -0.15, cRed, true);
+      addBoxObstacle(0, -18, 4.8, 1.25, 1.1, 0, wallMat, false);
+      addBoxObstacle(0, 18, 4.8, 1.25, 1.1, 0, wallMat, false);
+
+      addBurningBarrel(-8.5, 0, 0x5aa6ff);
+      addBurningBarrel(8.5, 0, 0x5aa6ff);
+      addStreetlamps(0xb4d6ff);
+    } else if (mapId === 'reactor') {
+      outerMat.color.setHex(0x1a0b0b);
+      ashMat.color.setHex(0xff7738);
+
+      // Molten Reactor Cooling Towers & Pylons
+      addGlowingVat(-13.5, -13.5, 0xff5a22);
+      addGlowingVat(13.5, -13.5, 0xff5a22);
+      addGlowingVat(-13.5, 13.5, 0xff5a22);
+      addGlowingVat(13.5, 13.5, 0xff5a22);
+
+      addBurningBarrel(-7.5, -7.5, 0xff4c1a);
+      addBurningBarrel(7.5, -7.5, 0xff4c1a);
+      addBurningBarrel(-7.5, 7.5, 0xff4c1a);
+      addBurningBarrel(7.5, 7.5, 0xff4c1a);
+
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x3a2b2b, metalness: 0.65, roughness: 0.45 });
+      addBoxObstacle(0, -17.5, 5.2, 1.25, 1.1, 0, steelMat, false);
+      addBoxObstacle(0, 17.5, 5.2, 1.25, 1.1, 0, steelMat, false);
+      addStreetlamps(0xffae78);
+    } else {
+      // Classic City Intersection
+      outerMat.color.setHex(0x13171d);
+      ashMat.color.setHex(0xffb266);
+
+      addWreckedCar(-13.5, -12, 0.45, 0x1f2833, { police: true });
+      addWreckedCar(14.5, -11.5, -0.58, 0x62463a, { hasHazard: true });
+      addWreckedCar(-14.5, 13.5, 1.25, 0x3f4e45, {});
+      addWreckedCar(13.5, 14, -1.1, 0x5c5544, { hasHazard: true });
+
+      addBoxObstacle(0, -17, 4.8, 1.25, 1.1, 0, wallMat, false);
+      addBoxObstacle(0, 17, 4.8, 1.25, 1.1, 0, wallMat, false);
+      addBoxObstacle(-18, 0, 4.8, 1.25, 1.1, Math.PI / 2, wallMat, false);
+      addBoxObstacle(18, 0, 4.8, 1.25, 1.1, Math.PI / 2, wallMat, false);
+
+      addBurningBarrel(-8.8, -8.8);
+      addBurningBarrel(8.8, -8.8);
+      addBurningBarrel(-8.8, 8.8);
+      addBurningBarrel(8.8, 8.8);
+      addStreetlamps(0xffe1a8);
+    }
+
+    // Explosive Red Fuel Barrels on every map!
+    for (const [bx, bz] of [
+      [0, -9.5],
+      [0, 9.5],
+      [-11.5, 0],
+      [11.5, 0],
+      [-20, -16],
+      [20, 16],
+    ]) {
+      addFuelBarrel(bx, bz);
+    }
   }
 
   function resetExplosiveBarrels() {
@@ -355,67 +483,9 @@ export function buildArena(scene) {
     }
   }
 
-  // Streetlamps around corners
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x353b42, metalness: 0.6, roughness: 0.5 });
-  for (const [lx, lz, rot] of [
-    [-22, -22, 0.78],
-    [22, -22, -0.78],
-    [-22, 22, 2.35],
-    [22, 22, -2.35],
-  ]) {
-    const lg = new THREE.Group();
-    lg.position.set(lx, 0, lz);
-    lg.rotation.y = rot;
-
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 6.4, 8), poleMat);
-    pole.position.y = 3.2;
-    lg.add(pole);
-
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 2.1), poleMat);
-    arm.position.set(0, 6.3, 0.95);
-    lg.add(arm);
-
-    const lampGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: lampGlowTex,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        transparent: true,
-        opacity: 0.85,
-      })
-    );
-    lampGlow.position.set(0, 6.05, 1.85);
-    lampGlow.scale.set(3.2, 3.2, 1);
-    lg.add(lampGlow);
-
-    scene.add(lg);
-  }
-
-  // Ambient drifting glowing embers & fine dusk rain motes
-  const ashCount = 160;
-  const ashPositions = new Float32Array(ashCount * 3);
-  for (let i = 0; i < ashCount; i++) {
-    ashPositions[i * 3] = (Math.random() - 0.5) * 66;
-    ashPositions[i * 3 + 1] = 0.5 + Math.random() * 9;
-    ashPositions[i * 3 + 2] = (Math.random() - 0.5) * 66;
-  }
-  const ashGeo = new THREE.BufferGeometry();
-  ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPositions, 3));
-  const ashPoints = new THREE.Points(
-    ashGeo,
-    new THREE.PointsMaterial({
-      color: 0xffb266,
-      size: 0.25,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  scene.add(ashPoints);
+  rebuildMap('city');
 
   function updateArena(dt, time) {
-    // Flickering fires + rising smoke
     for (const f of fires) {
       const flicker = 0.86 + Math.sin(time * 14 + f.seed) * 0.14 + Math.cos(time * 24 + f.seed) * 0.08;
       f.flameOuter.scale.set(1, flicker, 1);
@@ -433,7 +503,12 @@ export function buildArena(scene) {
       }
     }
 
-    // Sweeping police cruiser strobe!
+    for (const pv of pulseProps) {
+      const s = 0.94 + Math.sin(time * 3.4 + pv.seed) * 0.08;
+      pv.mesh.scale.set(s, 1, s);
+      pv.light.intensity = 12 + Math.sin(time * 4 + pv.seed) * 3.5;
+    }
+
     if (policeLightbar) {
       const redOn = Math.floor(time * 7) % 2 === 0;
       policeLightbar.redMat.color.setHex(redOn ? 0xff2838 : 0x3b0c10);
@@ -460,6 +535,7 @@ export function buildArena(scene) {
     colliders,
     explosiveBarrels,
     resetExplosiveBarrels,
+    rebuildMap,
     updateArena,
     textures: {
       fireGlowTex,

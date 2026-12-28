@@ -7,141 +7,191 @@ function makeCanvas(w, h) {
   return c;
 }
 
-export function createAsphaltTexture() {
+export function createAsphaltTexture(mapId = 'city') {
   const size = 1024;
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
 
-  // Rich weathered dark asphalt with wet sheen variation
-  ctx.fillStyle = '#2b3036';
-  ctx.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 28000; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const v = 32 + Math.floor(Math.random() * 36);
-    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  // Wet rain-slicked dark puddles
-  for (let i = 0; i < 18; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const r = 34 + Math.random() * 68;
-    const g = ctx.createRadialGradient(x, y, 4, x, y, r);
-    g.addColorStop(0, 'rgba(18, 28, 38, 0.52)');
-    g.addColorStop(0.65, 'rgba(24, 34, 44, 0.25)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Sidewalk quadrants in corners
-  ctx.fillStyle = '#43474a';
-  const pad = 264;
-  ctx.fillRect(0, 0, pad, pad);
-  ctx.fillRect(size - pad, 0, pad, pad);
-  ctx.fillRect(0, size - pad, pad, pad);
-  ctx.fillRect(size - pad, size - pad, pad, pad);
-
-  // Sidewalk tiles & concrete curbs
-  const tile = 52;
-  const drawGrid = (ox, oy, w, h) => {
-    ctx.strokeStyle = '#25282b';
-    ctx.lineWidth = 3;
-    for (let x = ox; x <= ox + w; x += tile) {
-      ctx.beginPath();
-      ctx.moveTo(x, oy);
-      ctx.lineTo(x, oy + h);
-      ctx.stroke();
+  if (mapId === 'biolab') {
+    ctx.fillStyle = '#1f2b26';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 20000; i++) {
+      const v = 26 + Math.floor(Math.random() * 28);
+      ctx.fillStyle = `rgb(${v},${v + 12},${v + 6})`;
+      ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
     }
-    for (let y = oy; y <= oy + h; y += tile) {
-      ctx.beginPath();
-      ctx.moveTo(ox, y);
-      ctx.lineTo(ox + w, y);
-      ctx.stroke();
+    // Concrete lab grid tiles
+    ctx.strokeStyle = 'rgba(14, 20, 18, 0.72)';
+    ctx.lineWidth = 4;
+    for (let p = 0; p <= size; p += 128) {
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, size); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(size, p); ctx.stroke();
     }
-    ctx.strokeStyle = '#6c706c';
+    // Toxic glowing biohazard ring & spill puddles
+    ctx.strokeStyle = 'rgba(61, 208, 114, 0.45)';
     ctx.lineWidth = 10;
-    ctx.strokeRect(ox, oy, w, h);
-  };
-  drawGrid(0, 0, pad, pad);
-  drawGrid(size - pad, 0, pad, pad);
-  drawGrid(0, size - pad, pad, pad);
-  drawGrid(size - pad, size - pad, pad, pad);
+    ctx.setLineDash([34, 18]);
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 150, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 22; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const r = 24 + Math.random() * 52;
+      const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+      g.addColorStop(0, 'rgba(46, 224, 112, 0.34)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (mapId === 'harbor') {
+    ctx.fillStyle = '#202833';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 22000; i++) {
+      const v = 28 + Math.floor(Math.random() * 32);
+      ctx.fillStyle = `rgb(${v},${v + 6},${v + 16})`;
+      ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+    }
+    // Steel dock planks & caution markings
+    ctx.strokeStyle = 'rgba(12, 18, 28, 0.78)';
+    ctx.lineWidth = 3;
+    for (let y = 0; y <= size; y += 64) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(78, 168, 255, 0.42)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(180, 180, size - 360, size - 360);
+    ctx.fillStyle = 'rgba(232, 185, 56, 0.48)';
+    for (let i = 0; i < size; i += 64) {
+      ctx.fillRect(i, 164, 34, 10);
+      ctx.fillRect(i, size - 174, 34, 10);
+    }
+  } else if (mapId === 'reactor') {
+    ctx.fillStyle = '#261a19';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 22000; i++) {
+      const v = 28 + Math.floor(Math.random() * 30);
+      ctx.fillStyle = `rgb(${v + 14},${v},${v - 2})`;
+      ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+    }
+    // Industrial steel grates + glowing molten conduits
+    ctx.strokeStyle = 'rgba(255, 92, 42, 0.42)';
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(0, size / 2); ctx.lineTo(size, size / 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(size / 2, 0); ctx.lineTo(size / 2, size); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 138, 46, 0.56)';
+    ctx.lineWidth = 12;
+    ctx.beginPath(); ctx.arc(size / 2, size / 2, 148, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(size / 2, size / 2, 280, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 20; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const r = 20 + Math.random() * 44;
+      const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, 'rgba(255, 76, 28, 0.36)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  } else {
+    // Classic City Intersection
+    ctx.fillStyle = '#2b3036';
+    ctx.fillRect(0, 0, size, size);
 
-  // Road double yellow center lines
-  ctx.fillStyle = 'rgba(224, 178, 62, 0.68)';
-  for (let y = 14; y < pad - 24; y += 46) {
-    ctx.fillRect(size / 2 - 7, y, 5, 26);
-    ctx.fillRect(size / 2 + 2, y, 5, 26);
-    ctx.fillRect(size / 2 - 7, size - y - 26, 5, 26);
-    ctx.fillRect(size / 2 + 2, size - y - 26, 5, 26);
+    for (let i = 0; i < 26000; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const v = 32 + Math.floor(Math.random() * 36);
+      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+
+    for (let i = 0; i < 18; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const r = 34 + Math.random() * 68;
+      const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+      g.addColorStop(0, 'rgba(18, 28, 38, 0.52)');
+      g.addColorStop(0.65, 'rgba(24, 34, 44, 0.25)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#43474a';
+    const pad = 264;
+    ctx.fillRect(0, 0, pad, pad);
+    ctx.fillRect(size - pad, 0, pad, pad);
+    ctx.fillRect(0, size - pad, pad, pad);
+    ctx.fillRect(size - pad, size - pad, pad, pad);
+
+    const tile = 52;
+    const drawGrid = (ox, oy, w, h) => {
+      ctx.strokeStyle = '#25282b';
+      ctx.lineWidth = 3;
+      for (let x = ox; x <= ox + w; x += tile) {
+        ctx.beginPath(); ctx.moveTo(x, oy); ctx.lineTo(x, oy + h); ctx.stroke();
+      }
+      for (let y = oy; y <= oy + h; y += tile) {
+        ctx.beginPath(); ctx.moveTo(ox, y); ctx.lineTo(ox + w, y); ctx.stroke();
+      }
+      ctx.strokeStyle = '#6c706c';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(ox, oy, w, h);
+    };
+    drawGrid(0, 0, pad, pad);
+    drawGrid(size - pad, 0, pad, pad);
+    drawGrid(0, size - pad, pad, pad);
+    drawGrid(size - pad, size - pad, pad, pad);
+
+    ctx.fillStyle = 'rgba(224, 178, 62, 0.68)';
+    for (let y = 14; y < pad - 24; y += 46) {
+      ctx.fillRect(size / 2 - 7, y, 5, 26);
+      ctx.fillRect(size / 2 + 2, y, 5, 26);
+      ctx.fillRect(size / 2 - 7, size - y - 26, 5, 26);
+      ctx.fillRect(size / 2 + 2, size - y - 26, 5, 26);
+    }
+    for (let x = 14; x < pad - 24; x += 46) {
+      ctx.fillRect(x, size / 2 - 7, 26, 5);
+      ctx.fillRect(x, size / 2 + 2, 26, 5);
+      ctx.fillRect(size - x - 26, size / 2 - 7, 26, 5);
+      ctx.fillRect(size - x - 26, size / 2 + 2, 26, 5);
+    }
+
+    ctx.fillStyle = 'rgba(232, 228, 214, 0.45)';
+    for (let i = -3; i <= 3; i++) {
+      const off = size / 2 + i * 54 - 14;
+      ctx.fillRect(off, pad - 2, 28, 54);
+      ctx.fillRect(off, size - pad - 52, 28, 54);
+      ctx.fillRect(pad - 2, off, 54, 28);
+      ctx.fillRect(size - pad - 52, off, 54, 28);
+    }
+
+    ctx.strokeStyle = 'rgba(235, 134, 46, 0.42)';
+    ctx.lineWidth = 10;
+    ctx.setLineDash([32, 18]);
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 132, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
-  for (let x = 14; x < pad - 24; x += 46) {
-    ctx.fillRect(x, size / 2 - 7, 26, 5);
-    ctx.fillRect(x, size / 2 + 2, 26, 5);
-    ctx.fillRect(size - x - 26, size / 2 - 7, 26, 5);
-    ctx.fillRect(size - x - 26, size / 2 + 2, 26, 5);
-  }
 
-  // Crosswalk stripes
-  ctx.fillStyle = 'rgba(232, 228, 214, 0.45)';
-  for (let i = -3; i <= 3; i++) {
-    const off = size / 2 + i * 54 - 14;
-    ctx.fillRect(off, pad - 2, 28, 54);
-    ctx.fillRect(off, size - pad - 52, 28, 54);
-    ctx.fillRect(pad - 2, off, 54, 28);
-    ctx.fillRect(size - pad - 52, off, 54, 28);
-  }
-
-  // Center quarantine helipad / zone circle
-  ctx.strokeStyle = 'rgba(235, 134, 46, 0.42)';
-  ctx.lineWidth = 10;
-  ctx.setLineDash([32, 18]);
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, 132, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  ctx.strokeStyle = 'rgba(235, 134, 46, 0.22)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, 108, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Subtle grime & blood stains
-  for (let i = 0; i < 38; i++) {
+  // Subtle grime & cracks across all maps
+  for (let i = 0; i < 28; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const r = 14 + Math.random() * 40;
+    const r = 14 + Math.random() * 36;
     const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-    const isBlood = Math.random() < 0.3;
-    grad.addColorStop(0, isBlood ? 'rgba(92, 20, 18, 0.5)' : 'rgba(14, 16, 18, 0.44)');
+    const isBlood = Math.random() < 0.28;
+    grad.addColorStop(0, isBlood ? 'rgba(92, 20, 18, 0.45)' : 'rgba(14, 16, 18, 0.4)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-  }
-
-  // Cracks
-  ctx.strokeStyle = 'rgba(12, 13, 15, 0.68)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 32; i++) {
-    let x = Math.random() * size;
-    let y = Math.random() * size;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    for (let s = 0; s < 6; s++) {
-      x += (Math.random() - 0.5) * 44;
-      y += (Math.random() - 0.5) * 44;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
   }
 
   const tex = new THREE.CanvasTexture(c);

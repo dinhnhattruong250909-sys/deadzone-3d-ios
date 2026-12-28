@@ -9,10 +9,11 @@ import {
   createPickupMesh,
 } from './entities.js';
 import { PLAYER_CLASSES, pickRandomUpgrades } from './upgrades.js';
+import { MAPS, DIFFICULTIES, HERO_SKINS, ZOMBIE_SKINS, ARMORY_UPGRADES } from './catalog.js';
 import { InputController } from './controls.js';
 import { sound } from './audio.js';
 
-const STORAGE_KEY = 'deadzone3d_records_v2';
+const STORAGE_KEY = 'deadzone3d_save_v3';
 
 const ZOMBIE_STATS = {
   walker: { hp: 52, speed: 3.7, dmg: 12, radius: 0.78, xp: 15, score: 25 },
@@ -49,8 +50,13 @@ export class DeadzoneGame {
 
     this.state = 'title';
     this.selectedClass = 'commando';
+    this.selectedMapId = 'city';
+    this.selectedDifficultyId = 'normal';
+    this.selectedHeroSkinId = 'default';
+    this.selectedZombieSkinId = 'classic';
+    this.gameMode = 'stage'; // 'stage' | 'endless'
     this.aimAssist = true;
-    this.records = this._loadRecords();
+    this.saveData = this._loadSave();
 
     // High-FPS WebGL Renderer
     this.renderer = new THREE.WebGLRenderer({
@@ -70,7 +76,7 @@ export class DeadzoneGame {
     this.scene.background = new THREE.Color(0x141b24);
     this.scene.fog = new THREE.FogExp2(0x141b24, 0.0115);
 
-    // Closer Heroic Isometric Camera (bigger, punchier characters & zombies!)
+    // Closer Heroic Isometric Camera
     this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 160);
     this.camera.position.set(0, 18.5, 14.5);
     this.camera.lookAt(0, 0, 0);
@@ -78,39 +84,43 @@ export class DeadzoneGame {
     this.camAimOffset = new THREE.Vector3(0, 0, 0);
 
     // Rich Dusk + Rim Lighting
-    const hemi = new THREE.HemisphereLight(0x90b2d8, 0x3b2d24, 1.5);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0x90b2d8, 0x3b2d24, 1.5);
+    this.scene.add(this.hemiLight);
 
-    const dir = new THREE.DirectionalLight(0xffdcb8, 1.95);
-    dir.position.set(16, 32, 16);
-    dir.castShadow = true;
-    dir.shadow.mapSize.set(1024, 1024);
-    dir.shadow.camera.near = 4;
-    dir.shadow.camera.far = 86;
+    this.dirLight = new THREE.DirectionalLight(0xffdcb8, 1.95);
+    this.dirLight.position.set(16, 32, 16);
+    this.dirLight.castShadow = true;
+    this.dirLight.shadow.mapSize.set(1024, 1024);
+    this.dirLight.shadow.camera.near = 4;
+    this.dirLight.shadow.camera.far = 86;
     const s = 34;
-    dir.shadow.camera.left = -s;
-    dir.shadow.camera.right = s;
-    dir.shadow.camera.top = s;
-    dir.shadow.camera.bottom = -s;
-    dir.shadow.bias = -0.0008;
-    this.scene.add(dir);
+    this.dirLight.shadow.camera.left = -s;
+    this.dirLight.shadow.camera.right = s;
+    this.dirLight.shadow.camera.top = s;
+    this.dirLight.shadow.camera.bottom = -s;
+    this.dirLight.shadow.bias = -0.0008;
+    this.scene.add(this.dirLight);
 
     // Build Living Arena
     const arena = buildArena(this.scene);
     this.colliders = arena.colliders;
     this.explosiveBarrels = arena.explosiveBarrels;
     this.resetExplosiveBarrels = arena.resetExplosiveBarrels;
+    this.rebuildMap = arena.rebuildMap;
     this.updateArena = arena.updateArena;
     this.textures = arena.textures;
 
-    // Dynamic world root
+    // Dynamic world root & lobby showcase root
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
+    this.showcaseGroup = new THREE.Group();
+    this.scene.add(this.showcaseGroup);
+    this.showcaseAnimItems = [];
 
-    // Pre-allocated shared geometries & materials (ZERO runtime GC stutters!)
+    // Pre-allocated shared geometries & materials
     this._initSharedPools();
 
-    // Input controller (4 active skills + smooth twin-stick)
+    // Input controller
     this.input = new InputController(this.canvas, this.camera, {
       onDash: () => this.tryDash(),
       onGrenade: () => this.tryGrenade(),
@@ -133,9 +143,9 @@ export class DeadzoneGame {
     this.zombies = [];
     this.bullets = [];
     this.enemyProjectiles = [];
-    this.hazards = []; // acid pools + player napalm fire pools
+    this.hazards = [];
     this.grenades = [];
-    this.strikes = []; // orbital laser bombardments
+    this.strikes = [];
     this.turrets = [];
     this.pickups = [];
     this.effects = [];
@@ -151,6 +161,7 @@ export class DeadzoneGame {
     this.waveIntermission = 0;
     this.score = 0;
     this.kills = 0;
+    this.runCredits = 0;
     this.combo = 0;
     this.comboTimer = 0;
     this.overdriveTimer = 0;
@@ -162,7 +173,9 @@ export class DeadzoneGame {
     this.activeBoss = null;
 
     this._projVec = new THREE.Vector3();
-    this.ui.updateRecords(this.records);
+    this._applyMapAtmosphere(this.selectedMapId);
+    this._refreshLobbyShowcase();
+    this.ui.updateRecords(this.saveData);
     window.addEventListener('resize', () => this._onResize());
     this._lastFrame = performance.now();
     requestAnimationFrame((t) => this._loop(t));
@@ -281,26 +294,62 @@ export class DeadzoneGame {
     }
   }
 
-  _loadRecords() {
+  _loadSave() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          bestScore: parsed.bestScore || 0,
+          bestWave: parsed.bestWave || 0,
+          credits: parsed.credits || 0,
+          clearedMaps: parsed.clearedMaps || {},
+          armory: parsed.armory || { vitality: 0, firepower: 0, agility: 0, tech: 0, greed: 0 },
+        };
+      }
     } catch (_) {}
-    return { bestScore: 0, bestWave: 0 };
+    return {
+      bestScore: 0,
+      bestWave: 0,
+      credits: 120,
+      clearedMaps: {},
+      armory: { vitality: 0, firepower: 0, agility: 0, tech: 0, greed: 0 },
+    };
   }
 
-  _saveRecords() {
+  _persistSave(isVictory = false) {
     let isNew = false;
-    if (this.score > this.records.bestScore) {
-      this.records.bestScore = this.score;
+    if (this.score > this.saveData.bestScore) {
+      this.saveData.bestScore = this.score;
       isNew = true;
     }
-    if (this.wave > this.records.bestWave) this.records.bestWave = this.wave;
+    if (this.wave > this.saveData.bestWave) this.saveData.bestWave = this.wave;
+    this.saveData.credits = (this.saveData.credits || 0) + this.runCredits;
+    if (isVictory) {
+      this.saveData.clearedMaps[this.selectedMapId] = true;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.records));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.saveData));
     } catch (_) {}
-    this.ui.updateRecords(this.records);
+    this.ui.updateRecords(this.saveData);
     return isNew;
+  }
+
+  buyArmoryUpgrade(id) {
+    const def = ARMORY_UPGRADES.find((u) => u.id === id);
+    if (!def) return false;
+    const rank = this.saveData.armory[id] || 0;
+    if (rank >= def.maxRank) return false;
+    const cost = def.baseCost + rank * def.stepCost;
+    if (this.saveData.credits < cost) return false;
+    this.saveData.credits -= cost;
+    this.saveData.armory[id] = rank + 1;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.saveData));
+    } catch (_) {}
+    sound.playPickup('supply');
+    this.ui.updateRecords(this.saveData);
+    return true;
   }
 
   _onResize() {
@@ -309,22 +358,130 @@ export class DeadzoneGame {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
   }
 
+  _getMap() {
+    return MAPS.find((m) => m.id === this.selectedMapId) || MAPS[0];
+  }
+
+  _getDifficulty() {
+    return DIFFICULTIES.find((d) => d.id === this.selectedDifficultyId) || DIFFICULTIES[1];
+  }
+
+  _getHeroSkin() {
+    return HERO_SKINS.find((s) => s.id === this.selectedHeroSkinId) || HERO_SKINS[0];
+  }
+
+  _getZombieSkin() {
+    return ZOMBIE_SKINS.find((s) => s.id === this.selectedZombieSkinId) || ZOMBIE_SKINS[0];
+  }
+
+  _applyMapAtmosphere(mapId) {
+    const m = MAPS.find((x) => x.id === mapId) || MAPS[0];
+    this.scene.background.setHex(m.bgHex);
+    this.scene.fog.color.setHex(m.bgHex);
+    this.scene.fog.density = m.fogDensity;
+    this.hemiLight.color.setHex(m.hemiSky);
+    this.hemiLight.groundColor.setHex(m.hemiGround);
+    this.dirLight.color.setHex(m.dirColor);
+  }
+
+  _clearShowcase() {
+    while (this.showcaseGroup.children.length > 0) {
+      this.showcaseGroup.remove(this.showcaseGroup.children[0]);
+    }
+    this.showcaseAnimItems = [];
+  }
+
+  _refreshLobbyShowcase() {
+    this._clearShowcase();
+    if (this.state !== 'title') return;
+
+    const heroSkin = this._getHeroSkin().override;
+    const heroMesh = createPlayerMesh(this.selectedClass, this.textures, heroSkin);
+    heroMesh.root.position.set(0, 0, 2.2);
+    this.showcaseGroup.add(heroMesh.root);
+    this.showcaseAnimItems.push({ kind: 'hero', mesh: heroMesh });
+
+    const zPal = this._getZombieSkin().palette;
+    const zConfigs = [
+      { type: 'walker', x: -3.4, z: -2.4, rot: 0.45 },
+      { type: 'brute', x: 3.6, z: -3.0, rot: -0.5 },
+      { type: 'runner', x: 0.4, z: -4.4, rot: 0.05 },
+    ];
+    for (const zc of zConfigs) {
+      const zm = createZombieMesh(zc.type, this.textures.shadowBlobTex, zPal);
+      zm.root.position.set(zc.x, 0, zc.z);
+      zm.root.rotation.y = zc.rot;
+      this.showcaseGroup.add(zm.root);
+      this.showcaseAnimItems.push({ kind: 'zombie', mesh: zm, seed: Math.random() * 6 });
+    }
+  }
+
   setClass(classId) {
-    if (PLAYER_CLASSES[classId]) this.selectedClass = classId;
+    if (PLAYER_CLASSES[classId]) {
+      this.selectedClass = classId;
+      this._refreshLobbyShowcase();
+    }
+  }
+
+  setMap(mapId) {
+    if (MAPS.some((m) => m.id === mapId)) {
+      this.selectedMapId = mapId;
+      this.rebuildMap(mapId);
+      this._applyMapAtmosphere(mapId);
+      this._refreshLobbyShowcase();
+    }
+  }
+
+  setDifficulty(diffId) {
+    if (DIFFICULTIES.some((d) => d.id === diffId)) {
+      this.selectedDifficultyId = diffId;
+    }
+  }
+
+  setHeroSkin(skinId) {
+    if (HERO_SKINS.some((s) => s.id === skinId)) {
+      this.selectedHeroSkinId = skinId;
+      this._refreshLobbyShowcase();
+    }
+  }
+
+  setZombieSkin(skinId) {
+    if (ZOMBIE_SKINS.some((s) => s.id === skinId)) {
+      this.selectedZombieSkinId = skinId;
+      this._refreshLobbyShowcase();
+    }
+  }
+
+  setGameMode(mode) {
+    this.gameMode = mode === 'endless' ? 'endless' : 'stage';
   }
 
   setAimAssist(enabled) {
     this.aimAssist = enabled;
   }
 
-  startGame() {
+  startGame(overrideMode = null) {
+    if (overrideMode) this.gameMode = overrideMode;
     sound.unlock();
+    this._clearShowcase();
     this._clearWorld();
+    this.rebuildMap(this.selectedMapId);
+    this._applyMapAtmosphere(this.selectedMapId);
     this.resetExplosiveBarrels();
 
     const base = PLAYER_CLASSES[this.selectedClass] || PLAYER_CLASSES.commando;
+    const arm = this.saveData.armory || {};
+    const cdMult = 1 - (arm.tech || 0) * 0.06;
+
     this.stats = {
       ...base,
+      maxHp: base.maxHp + (arm.vitality || 0) * 10,
+      damage: base.damage * (1 + (arm.firepower || 0) * 0.07),
+      speed: base.speed * (1 + (arm.agility || 0) * 0.04),
+      dashCooldown: base.dashCooldown * cdMult,
+      grenadeCooldown: base.grenadeCooldown * cdMult,
+      cryoCooldown: base.cryoCooldown * cdMult,
+      strikeCooldown: base.strikeCooldown * cdMult,
       pierce: 0,
       ricochet: 0,
       explosiveLevel: 0,
@@ -340,12 +497,12 @@ export class DeadzoneGame {
       maxShield: 0,
       critChance: 0.12,
       magnetRadius: 5.2,
-      grenadeDamage: 165,
+      grenadeDamage: 165 * (1 + (arm.firepower || 0) * 0.07),
       grenadeRadius: 5.2,
     };
     this.upgradeLevels = {};
 
-    const pMesh = createPlayerMesh(this.selectedClass, this.textures);
+    const pMesh = createPlayerMesh(this.selectedClass, this.textures, this._getHeroSkin().override);
     this.worldGroup.add(pMesh.root);
 
     this.player = {
@@ -372,13 +529,14 @@ export class DeadzoneGame {
       dashDir: new THREE.Vector3(0, 0, 1),
       grenadeCooldownLeft: 0,
       cryoCooldownLeft: 0,
-      strikeCooldownLeft: 3.0, // Ready very soon so players enjoy Ultimate early!
+      strikeCooldownLeft: 3.0,
       invulnTimer: 0,
       vampKillCounter: 0,
     };
 
     this.score = 0;
     this.kills = 0;
+    this.runCredits = 0;
     this.combo = 0;
     this.comboTimer = 0;
     this.overdriveTimer = 0;
@@ -400,6 +558,23 @@ export class DeadzoneGame {
     this._syncHud();
   }
 
+  continueEndlessAfterVictory() {
+    if (this.state !== 'victory') return;
+    this.gameMode = 'endless';
+    this.state = 'playing';
+    this.ui.showScreen('hud');
+    this._startNextWave();
+    this._syncHud();
+  }
+
+  advanceToNextMap() {
+    const idx = MAPS.findIndex((m) => m.id === this.selectedMapId);
+    const nextMap = MAPS[(idx + 1) % MAPS.length];
+    this.selectedMapId = nextMap.id;
+    this.ui.syncSelectedMap?.(nextMap.id);
+    this.startGame('stage');
+  }
+
   pauseGame() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
@@ -416,6 +591,9 @@ export class DeadzoneGame {
   returnToTitle() {
     this._clearWorld();
     this.state = 'title';
+    this.rebuildMap(this.selectedMapId);
+    this._applyMapAtmosphere(this.selectedMapId);
+    this._refreshLobbyShowcase();
     this.ui.showScreen('title');
   }
 
@@ -446,16 +624,20 @@ export class DeadzoneGame {
   _startNextWave() {
     this.wave += 1;
     if (this.wave > 1) this.resetExplosiveBarrels();
-    const isBossWave = this.wave % 3 === 0;
+
+    const map = this._getMap();
+    const diff = this._getDifficulty();
+    const isFinalStageWave = this.gameMode === 'stage' && this.wave === map.wavesToClear;
+    const isBossWave = isFinalStageWave || this.wave % 3 === 0;
     const queue = [];
 
-    const totalBase = 11 + this.wave * 5;
+    const totalBase = Math.round((10 + this.wave * 5) * diff.spawnMult);
     for (let i = 0; i < totalBase; i++) {
       const r = Math.random();
-      if (this.wave >= 2 && r < 0.14) queue.push('exploder');
-      else if (this.wave >= 3 && r < 0.28) queue.push('spitter');
-      else if (this.wave >= 2 && r < 0.48) queue.push('runner');
-      else if (this.wave >= 2 && r < 0.58) queue.push('brute');
+      if (this.wave >= 2 && r < 0.15) queue.push('exploder');
+      else if (this.wave >= 2 && r < 0.3) queue.push('spitter');
+      else if (this.wave >= 2 && r < 0.5) queue.push('runner');
+      else if (this.wave >= 2 && r < 0.6) queue.push('brute');
       else queue.push('walker');
     }
     if (isBossWave) queue.unshift('boss');
@@ -464,12 +646,17 @@ export class DeadzoneGame {
     this.waveSpawnTimer = 0.35;
     this.waveIntermission = 0;
 
-    const subtitle = isBossWave
-      ? 'TRÙM ĐỘT BIẾN XUẤT HIỆN!'
-      : WAVE_NAMES[(this.wave - 1) % WAVE_NAMES.length];
+    const subtitle = isFinalStageWave
+      ? `TRÙM CUỐI ${map.shortName.toUpperCase()}!`
+      : isBossWave
+        ? 'TRÙM ĐỘT BIẾN XUẤT HIỆN!'
+        : this.wave === 1
+          ? map.shortName.toUpperCase()
+          : WAVE_NAMES[(this.wave - 1) % WAVE_NAMES.length];
+    const waveLabel = this.gameMode === 'stage' ? `ĐỢT ${this.wave}/${map.wavesToClear}` : `ĐỢT ${this.wave}`;
     this.ui.showWaveBanner(
-      isBossWave ? 'CẢNH BÁO NGUY CẤP' : `ĐỢT TẤN CÔNG ${this.wave}`,
-      `ĐỢT ${this.wave} — ${subtitle}`
+      isBossWave ? 'CẢNH BÁO NGUY CẤP' : `${map.shortName.toUpperCase()} · ${diff.short.toUpperCase()}`,
+      `${waveLabel} — ${subtitle}`
     );
     this.bannerTimer = 2.5;
     sound.playWaveStart(isBossWave);
@@ -477,8 +664,11 @@ export class DeadzoneGame {
 
   _spawnZombie(type) {
     const base = ZOMBIE_STATS[type] || ZOMBIE_STATS.walker;
-    const hpScale = 1 + (this.wave - 1) * 0.19;
-    const speedScale = 1 + Math.min(0.42, (this.wave - 1) * 0.035);
+    const map = this._getMap();
+    const diff = this._getDifficulty();
+    const mapScale = 1 + (map.level - 1) * 0.16;
+    const hpScale = (1 + (this.wave - 1) * 0.19) * mapScale * diff.hpMult;
+    const speedScale = (1 + Math.min(0.4, (this.wave - 1) * 0.035)) * diff.speedMult;
 
     let sx = 0;
     let sz = 0;
@@ -492,7 +682,7 @@ export class DeadzoneGame {
       if (Math.hypot(sx - this.player.pos.x, sz - this.player.pos.z) > 15) break;
     }
 
-    const mesh = createZombieMesh(type, this.textures.shadowBlobTex);
+    const mesh = createZombieMesh(type, this.textures.shadowBlobTex, this._getZombieSkin().palette);
     mesh.root.position.set(sx, 0, sz);
     this.worldGroup.add(mesh.root);
 
@@ -505,10 +695,10 @@ export class DeadzoneGame {
       hp: maxHp,
       maxHp,
       speed: base.speed * speedScale,
-      dmg: Math.round(base.dmg * (1 + (this.wave - 1) * 0.08)),
+      dmg: Math.round(base.dmg * (1 + (this.wave - 1) * 0.08) * diff.dmgMult),
       radius: base.radius,
       xp: base.xp,
-      score: base.score,
+      score: Math.round(base.score * diff.scoreMult * map.rewardBonus),
       animPhase: Math.random() * 6,
       hitFlash: 0,
       chillTimer: 0,
@@ -836,7 +1026,10 @@ export class DeadzoneGame {
     this.combo += 1;
     this.comboTimer = 3.3;
     const mult = Math.min(2.5, 1 + Math.floor(this.combo / 5) * 0.25);
-    this.score += Math.round(z.score * mult);
+    const greedMult = 1 + ((this.saveData.armory?.greed || 0) * 0.15);
+    this.score += Math.round(z.score * mult * greedMult);
+    const baseCoin = z.type === 'boss' ? 95 : z.type === 'brute' ? 14 : z.type === 'exploder' || z.type === 'spitter' ? 7 : 4;
+    this.runCredits += Math.max(1, Math.round(baseCoin * greedMult * this._getDifficulty().scoreMult));
     this.ui.updateCombo(this.combo);
 
     // Kills charge Orbital Strike faster!
@@ -1153,15 +1346,37 @@ export class DeadzoneGame {
     }
   }
 
+  _stageCleared() {
+    this.state = 'victory';
+    this.input.resetTouchSticks();
+    const map = this._getMap();
+    const diff = this._getDifficulty();
+    const clearBonus = Math.round(120 * map.rewardBonus * diff.scoreMult);
+    this.runCredits += clearBonus;
+    this.score += Math.round(800 * map.rewardBonus * diff.scoreMult);
+    const isNewRecord = this._persistSave(true);
+    sound.playLevelUp();
+    this.ui.showVictory({
+      mapName: map.name,
+      diffName: diff.short,
+      wave: this.wave,
+      kills: this.kills,
+      score: this.score,
+      credits: this.runCredits,
+      isNewRecord,
+    });
+  }
+
   _gameOver() {
     this.state = 'gameover';
     this.input.resetTouchSticks();
-    const isNewRecord = this._saveRecords();
+    const isNewRecord = this._persistSave(false);
     this.ui.showGameOver({
       wave: this.wave,
       kills: this.kills,
       score: this.score,
       level: this.player.level,
+      credits: this.runCredits,
       isNewRecord,
     });
   }
@@ -1421,7 +1636,14 @@ export class DeadzoneGame {
       }
     } else if (this.zombies.length === 0) {
       this.waveIntermission += dt;
-      if (this.waveIntermission >= 1.7) this._startNextWave();
+      if (this.waveIntermission >= 1.5) {
+        const map = this._getMap();
+        if (this.gameMode === 'stage' && this.wave >= map.wavesToClear) {
+          this._stageCleared();
+        } else {
+          this._startNextWave();
+        }
+      }
     }
 
     // Update Auto-Sentry Turrets
@@ -2096,14 +2318,13 @@ export class DeadzoneGame {
 
   _updateCamera(dt) {
     if (this.state === 'title' || !this.player) {
-      const ang = this.time * 0.14;
-      this.camera.position.set(Math.sin(ang) * 24, 18.5, Math.cos(ang) * 24);
-      this.camera.lookAt(0, 1.5, 0);
+      const ang = this.time * 0.24;
+      this.camera.position.set(Math.sin(ang) * 9.5, 7.6, 10.5 + Math.cos(ang) * 2.2);
+      this.camera.lookAt(0, 1.35, -0.4);
       return;
     }
 
     const p = this.player;
-    // Frame-rate-independent exponential smoothing for aim lookahead & camera follow!
     const aimSmooth = 1 - Math.exp(-5.5 * dt);
     const desiredAimX = Math.sin(p.aimAngle) * 2.2;
     const desiredAimZ = Math.cos(p.aimAngle) * 2.2;
@@ -2133,6 +2354,8 @@ export class DeadzoneGame {
   _syncHud() {
     if (!this.player) return;
     const remaining = this.waveSpawnQueue.length + this.zombies.length;
+    const map = this._getMap();
+    const waveLabel = this.gameMode === 'stage' ? `ĐỢT ${this.wave}/${map.wavesToClear}` : `ĐỢT ${this.wave}`;
     this.ui.updateHud({
       hp: Math.ceil(this.player.hp),
       maxHp: this.stats.maxHp,
@@ -2140,7 +2363,7 @@ export class DeadzoneGame {
       maxShield: this.stats.maxShield,
       xpRatio: this.player.xp / this.player.xpNeeded,
       level: this.player.level,
-      wave: this.wave,
+      waveLabel,
       remaining,
       score: this.score,
       kills: this.kills,
@@ -2226,7 +2449,16 @@ export class DeadzoneGame {
     this.time += dt;
     this.updateArena(dt, this.time);
 
-    if (this.state === 'playing') {
+    if (this.state === 'title') {
+      for (const item of this.showcaseAnimItems) {
+        if (item.kind === 'hero') {
+          item.mesh.upper.rotation.y = Math.sin(this.time * 0.9) * 0.45;
+          item.mesh.charRoot.position.y = Math.sin(this.time * 2.6) * 0.04;
+        } else {
+          item.mesh.body.rotation.z = Math.sin(this.time * 2.4 + item.seed) * 0.06;
+        }
+      }
+    } else if (this.state === 'playing') {
       this._updatePlaying(dt);
     }
     this._updateEffects(dt);

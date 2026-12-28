@@ -41,7 +41,7 @@ export function createShadowBlob(shadowBlobTex, size = 1.6) {
   return m;
 }
 
-export function createPlayerMesh(classId, textures) {
+export function createPlayerMesh(classId, textures, skinOverride = null) {
   const root = new THREE.Group();
 
   const palettes = {
@@ -49,7 +49,7 @@ export function createPlayerMesh(classId, textures) {
     breacher: { armor: 0x694c3c, accent: 0x453026, visor: 0xff6230, filter: 0xffa030 },
     recon: { armor: 0x3b5566, accent: 0x253742, visor: 0x52f2b0, filter: 0x45d4ff },
   };
-  const pal = palettes[classId] || palettes.commando;
+  const pal = skinOverride || palettes[classId] || palettes.commando;
 
   const armorMat = new THREE.MeshStandardMaterial({ color: pal.armor, roughness: 0.52, metalness: 0.35 });
   const accentMat = new THREE.MeshStandardMaterial({ color: pal.accent, roughness: 0.65, metalness: 0.25 });
@@ -323,7 +323,7 @@ export function createPlayerMesh(classId, textures) {
   };
 }
 
-export function createZombieMesh(type, shadowBlobTex) {
+export function createZombieMesh(type, shadowBlobTex, zombiePalette = null) {
   const root = new THREE.Group();
 
   const configs = {
@@ -334,7 +334,9 @@ export function createZombieMesh(type, shadowBlobTex) {
     exploder: { skin: 0x6b3a2e, clothes: 0x2b1d18, eye: 0xffaa28, scale: 1.42, shadow: 1.9 },
     boss: { skin: 0x5e2c2a, clothes: 0x1d1618, eye: 0xff3a1e, scale: 2.9, shadow: 4.1 },
   };
-  const cfg = configs[type] || configs.walker;
+  const baseCfg = configs[type] || configs.walker;
+  const ov = zombiePalette?.[type];
+  const cfg = ov ? { ...baseCfg, ...ov } : baseCfg;
 
   // Soft ground blob shadow (massive FPS win vs per-part real-time shadow maps!)
   root.add(createShadowBlob(shadowBlobTex, cfg.shadow));

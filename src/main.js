@@ -1,5 +1,6 @@
 import { DeadzoneGame } from './game.js';
-import { UPGRADES } from './upgrades.js';
+import { UPGRADES, PLAYER_CLASSES } from './upgrades.js';
+import { MAPS, DIFFICULTIES, HERO_SKINS, ZOMBIE_SKINS, ARMORY_UPGRADES } from './catalog.js';
 import { sound } from './audio.js';
 
 const ui = {
@@ -7,6 +8,7 @@ const ui = {
   screenTitle: document.getElementById('screen-title'),
   screenLevelup: document.getElementById('screen-levelup'),
   screenPause: document.getElementById('screen-pause'),
+  screenVictory: document.getElementById('screen-victory'),
   screenGameover: document.getElementById('screen-gameover'),
 
   hpText: document.getElementById('hud-hp-text'),
@@ -51,16 +53,23 @@ const ui = {
   strikeRing: document.getElementById('strike-cd-ring'),
   strikeCdText: document.getElementById('strike-cd-text'),
 
+  creditsVal: document.getElementById('credits-val'),
   bestScoreVal: document.getElementById('best-score-val'),
   bestWaveVal: document.getElementById('best-wave-val'),
 
   upgradeGrid: document.getElementById('upgrade-grid'),
   levelupTitle: document.getElementById('levelup-title'),
 
+  vicMap: document.getElementById('vic-map'),
+  vicCredits: document.getElementById('vic-credits'),
+  vicKills: document.getElementById('vic-kills'),
+  vicScore: document.getElementById('vic-score'),
+  vicRecordBadge: document.getElementById('vic-record-badge'),
+
   goWave: document.getElementById('go-wave'),
   goKills: document.getElementById('go-kills'),
   goScore: document.getElementById('go-score'),
-  goLevel: document.getElementById('go-level'),
+  goCredits: document.getElementById('go-credits'),
   newRecordBadge: document.getElementById('new-record-badge'),
 
   showScreen(name) {
@@ -68,12 +77,25 @@ const ui = {
     this.screenTitle.classList.toggle('hidden', name !== 'title');
     this.screenLevelup.classList.toggle('hidden', name !== 'levelup');
     this.screenPause.classList.toggle('hidden', name !== 'paused');
+    this.screenVictory.classList.toggle('hidden', name !== 'victory');
     this.screenGameover.classList.toggle('hidden', name !== 'gameover');
+    if (name === 'title') {
+      renderMaps();
+      renderArmory();
+    }
   },
 
-  updateRecords(rec) {
-    this.bestScoreVal.textContent = rec.bestScore.toLocaleString('vi-VN');
-    this.bestWaveVal.textContent = String(rec.bestWave);
+  updateRecords(save) {
+    this.creditsVal.textContent = (save.credits || 0).toLocaleString('vi-VN');
+    this.bestScoreVal.textContent = (save.bestScore || 0).toLocaleString('vi-VN');
+    this.bestWaveVal.textContent = String(save.bestWave || 0);
+  },
+
+  syncSelectedMap(mapId) {
+    document.querySelectorAll('#map-grid .map-card').forEach((el) => {
+      el.classList.toggle('active', el.dataset.map === mapId);
+    });
+    updateSummaryLine();
   },
 
   updateCombo(combo) {
@@ -109,7 +131,7 @@ const ui = {
 
     this.xpFill.style.width = `${Math.max(0, Math.min(100, d.xpRatio * 100))}%`;
     this.levelText.textContent = `CẤP ${d.level}`;
-    this.waveText.textContent = `ĐỢT ${d.wave}`;
+    this.waveText.textContent = d.waveLabel;
     this.remainingText.textContent = `CÒN ${d.remaining}`;
     this.scoreText.textContent = d.score.toLocaleString('vi-VN');
     this.killsText.textContent = String(d.kills);
@@ -189,11 +211,20 @@ const ui = {
     this.showScreen('levelup');
   },
 
+  showVictory(s) {
+    this.vicMap.textContent = `${s.mapName} · ${s.diffName}`;
+    this.vicCredits.textContent = `+${s.credits.toLocaleString('vi-VN')}`;
+    this.vicKills.textContent = String(s.kills);
+    this.vicScore.textContent = s.score.toLocaleString('vi-VN');
+    this.vicRecordBadge.classList.toggle('hidden', !s.isNewRecord);
+    this.showScreen('victory');
+  },
+
   showGameOver(summary) {
     this.goWave.textContent = String(summary.wave);
     this.goKills.textContent = String(summary.kills);
     this.goScore.textContent = summary.score.toLocaleString('vi-VN');
-    this.goLevel.textContent = String(summary.level);
+    this.goCredits.textContent = `+${(summary.credits || 0).toLocaleString('vi-VN')}`;
     this.newRecordBadge.classList.toggle('hidden', !summary.isNewRecord);
     this.showScreen('gameover');
   },
@@ -201,20 +232,190 @@ const ui = {
 
 const game = new DeadzoneGame(ui);
 
+// === POPULATE LOBBY CARDS ===
+const mapGrid = document.getElementById('map-grid');
+function renderMaps() {
+  mapGrid.innerHTML = '';
+  for (const m of MAPS) {
+    const cleared = Boolean(game.saveData.clearedMaps?.[m.id]);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.map = m.id;
+    btn.className = `map-card ${game.selectedMapId === m.id ? 'active' : ''}`;
+    btn.innerHTML = `
+      <div class="map-head">
+        <span class="map-name">${m.name}</span>
+        ${cleared ? '<span class="map-badge cleared">ĐÃ QUA</span>' : `<span class="map-badge">${m.wavesToClear} ĐỢT</span>`}
+      </div>
+      <div class="map-desc">${m.desc}</div>
+    `;
+    btn.addEventListener('click', () => {
+      game.setMap(m.id);
+      renderMaps();
+      updateSummaryLine();
+    });
+    mapGrid.appendChild(btn);
+  }
+}
+
+const diffGrid = document.getElementById('diff-grid');
+function renderDifficulties() {
+  diffGrid.innerHTML = '';
+  for (const d of DIFFICULTIES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.diff = d.id;
+    btn.className = `pill-btn ${game.selectedDifficultyId === d.id ? 'active' : ''}`;
+    btn.style.setProperty('--pill-color', d.color);
+    btn.innerHTML = `<span>${d.short}</span>`;
+    btn.title = d.desc;
+    btn.addEventListener('click', () => {
+      game.setDifficulty(d.id);
+      renderDifficulties();
+      updateSummaryLine();
+    });
+    diffGrid.appendChild(btn);
+  }
+}
+
+const heroSkinGrid = document.getElementById('hero-skin-grid');
+function renderHeroSkins() {
+  heroSkinGrid.innerHTML = '';
+  for (const sk of HERO_SKINS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `skin-card ${game.selectedHeroSkinId === sk.id ? 'active' : ''}`;
+    btn.innerHTML = `
+      <span class="swatch-pair">
+        <i style="background:${sk.swatch}"></i>
+        <i style="background:${sk.accentSwatch}"></i>
+      </span>
+      <span class="skin-name">${sk.name}</span>
+    `;
+    btn.addEventListener('click', () => {
+      game.setHeroSkin(sk.id);
+      renderHeroSkins();
+      updateSummaryLine();
+    });
+    heroSkinGrid.appendChild(btn);
+  }
+}
+
+const zombieSkinGrid = document.getElementById('zombie-skin-grid');
+function renderZombieSkins() {
+  zombieSkinGrid.innerHTML = '';
+  for (const zk of ZOMBIE_SKINS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `skin-card ${game.selectedZombieSkinId === zk.id ? 'active' : ''}`;
+    btn.innerHTML = `
+      <span class="swatch-pair">
+        <i style="background:${zk.swatch}"></i>
+        <i style="background:${zk.eyeSwatch}"></i>
+      </span>
+      <span class="skin-name">${zk.name}</span>
+    `;
+    btn.addEventListener('click', () => {
+      game.setZombieSkin(zk.id);
+      renderZombieSkins();
+      updateSummaryLine();
+    });
+    zombieSkinGrid.appendChild(btn);
+  }
+}
+
+const armoryGrid = document.getElementById('armory-grid');
+function renderArmory() {
+  armoryGrid.innerHTML = '';
+  for (const up of ARMORY_UPGRADES) {
+    const rank = game.saveData.armory?.[up.id] || 0;
+    const maxed = rank >= up.maxRank;
+    const cost = up.baseCost + rank * up.stepCost;
+    const canBuy = !maxed && game.saveData.credits >= cost;
+    const card = document.createElement('div');
+    card.className = 'armory-card';
+    card.innerHTML = `
+      <div class="armory-top">
+        <span class="armory-name">${up.name}</span>
+        <span class="armory-rank">Cấp ${rank}/${up.maxRank}</span>
+      </div>
+      <div class="armory-desc">${up.desc}</div>
+      <button type="button" class="armory-buy-btn ${maxed ? 'maxed' : canBuy ? 'ready' : 'locked'}">
+        ${maxed ? 'ĐÃ TỐI ĐA' : `NÂNG CẤP · ${cost} XU`}
+      </button>
+    `;
+    card.querySelector('button').addEventListener('click', () => {
+      sound.unlock();
+      if (game.buyArmoryUpgrade(up.id)) renderArmory();
+    });
+    armoryGrid.appendChild(card);
+  }
+}
+
+const summaryEl = document.getElementById('lobby-selection-summary');
+function updateSummaryLine() {
+  const m = MAPS.find((x) => x.id === game.selectedMapId) || MAPS[0];
+  const d = DIFFICULTIES.find((x) => x.id === game.selectedDifficultyId) || DIFFICULTIES[1];
+  const c = PLAYER_CLASSES[game.selectedClass] || PLAYER_CLASSES.commando;
+  const h = HERO_SKINS.find((x) => x.id === game.selectedHeroSkinId) || HERO_SKINS[0];
+  const z = ZOMBIE_SKINS.find((x) => x.id === game.selectedZombieSkinId) || ZOMBIE_SKINS[0];
+  const modeStr = game.gameMode === 'stage' ? `Vượt ${m.wavesToClear} đợt` : 'Vô tận';
+  summaryEl.textContent = `${m.shortName} (${modeStr}) · ${d.short} · ${c.name} · Skin ${h.name} / Zombie ${z.name}`;
+}
+
+renderMaps();
+renderDifficulties();
+renderHeroSkins();
+renderZombieSkins();
+renderArmory();
+updateSummaryLine();
+
+// Lobby Tabs
+const tabPanels = {
+  play: document.getElementById('tab-play'),
+  skins: document.getElementById('tab-skins'),
+  armory: document.getElementById('tab-armory'),
+};
+document.querySelectorAll('#lobby-tabs .lobby-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('#lobby-tabs .lobby-tab').forEach((t) => t.classList.remove('active'));
+    tab.classList.add('active');
+    const key = tab.dataset.tab;
+    Object.entries(tabPanels).forEach(([k, el]) => el.classList.toggle('hidden', k !== key));
+  });
+});
+
+// Mode pills
+document.querySelectorAll('#mode-grid .pill-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#mode-grid .pill-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    game.setGameMode(btn.dataset.mode);
+    updateSummaryLine();
+  });
+});
+
+// Class selection cards
 document.querySelectorAll('.loadout-card').forEach((card) => {
   card.addEventListener('click', () => {
     document.querySelectorAll('.loadout-card').forEach((c) => c.classList.remove('active'));
     card.classList.add('active');
     game.setClass(card.dataset.class);
+    updateSummaryLine();
   });
 });
 
+// Main action buttons
 document.getElementById('btn-start').addEventListener('click', () => game.startGame());
 document.getElementById('btn-pause').addEventListener('click', () => game.pauseGame());
 document.getElementById('btn-resume').addEventListener('click', () => game.resumeGame());
 document.getElementById('btn-restart-pause').addEventListener('click', () => game.startGame());
+document.getElementById('btn-home-pause').addEventListener('click', () => game.returnToTitle());
 document.getElementById('btn-retry').addEventListener('click', () => game.startGame());
 document.getElementById('btn-home').addEventListener('click', () => game.returnToTitle());
+document.getElementById('btn-next-map').addEventListener('click', () => game.advanceToNextMap());
+document.getElementById('btn-continue-endless').addEventListener('click', () => game.continueEndlessAfterVictory());
+document.getElementById('btn-home-victory').addEventListener('click', () => game.returnToTitle());
 
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
@@ -229,6 +430,22 @@ document.getElementById('toggle-aim-assist').addEventListener('change', (e) => {
   game.setAimAssist(e.target.checked);
 });
 
+// Intro Splash sequence (fades out after ~2.0s or immediately on tap/click!)
+const introSplash = document.getElementById('intro-splash');
+let introDone = false;
+function dismissIntro() {
+  if (introDone || !introSplash) return;
+  introDone = true;
+  introSplash.classList.add('fade-out');
+  setTimeout(() => introSplash.classList.add('hidden'), 460);
+}
+introSplash.addEventListener('pointerdown', () => {
+  sound.unlock();
+  dismissIntro();
+});
+setTimeout(dismissIntro, 2000);
+
+// Portrait orientation guard
 const portraitGuard = document.getElementById('portrait-guard');
 let ignorePortrait = false;
 document.getElementById('btn-ignore-portrait').addEventListener('click', () => {
